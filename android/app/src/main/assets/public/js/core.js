@@ -1,0 +1,197 @@
+/* ============================================================
+ * 消耗考核 · 核心算法
+ * 完全复刻 Excel《消耗.xlsx》“标准”表公式
+ * ------------------------------------------------------------
+ * 统计!B15 =SUM(甲!B3:B33)            蒸汽合计
+ * 统计!C15 =SUM(甲!C3:C33)            糖浆合计
+ * 统计!D15 =SUM(甲!D3:D33)            水量合计
+ * 统计!E15 =SUM(甲!E3:E33)            电量合计
+ * 统计!F15 =IF(COUNTA(F3:F33)=0,0,SUMPRODUCT(COUNTIF(F3:F33,B2:B3)*C2:C3))
+ * 平均分!B22 =B15/C15                 蒸汽÷糖浆
+ * 平均分!D22 =D15/COUNT(D3:D33)       水量÷正常班次数
+ * 平均分!E22 =E15/COUNT(E3:E33)       电量÷正常班次数
+ * 平均分!F22 =A11*(1-COUNTIF(F,B2)/COUNTA(F)-COUNTIF(F,B3)/COUNTA(F))  工艺分
+ * 积分!B29 =SUMPRODUCT((B22:B25<=B22)/COUNTIF(B22:B25,B22:B25))        中式排名(升序)
+ * 积分!F29 =SUM(B,D,E)                各班积分
+ * 积分!G29 =SUMPRODUCT((F29:F32<=F29)/COUNTIF(F29:F32,F29:F32))        最低消耗排名
+ * ============================================================ */
+(function (global) {
+  'use strict';
+
+  var TEAMS = ['甲', '乙', '丙', '丁'];
+  var RANGES = ['早班', '中班', '晚班', '夜班', '检维修', '停产', '其他'];
+
+  // 标准表 水分代码(<2 / >2) → 扣分   B2/B3 → C2/C3
+  var MOIST_CODE_RULE = [
+    { key: '<2', label: '低于标准(<2)', score: -5 },
+    { key: '>2', label: '高于标准(>2)', score: -10 }
+  ];
+  // 标准表 考核标准 10.8≤水分≤11.8
+  var MOIST_LIMIT = { min: 10.8, max: 11.8, low: -5, high: -10 };
+  // 各类分值
+  var SCORE_ITEMS = [
+    { key: 'craft', name: '工艺', max: 40 },
+    { key: 'hygiene', name: '卫生', max: 20 },
+    { key: 'discipline', name: '纪律', max: 15 },
+    { key: 'safety', name: '安全', max: 15 },
+    { key: 'other', name: '其他', max: 10 }
+  ];
+  var CRAFT_MAX = 40;
+
+  var DEFAULT_STANDARD = {
+    craftMax: 40,
+    moistCodeRule: MOIST_CODE_RULE,
+    moistLimit: MOIST_LIMIT,
+    scoreItems: SCORE_ITEMS
+  };
+
+  function blankRecord(date) {
+    return {
+      id: 'r' + Date.now() + Math.random().toString(36).slice(2, 7),
+      date: date || '',
+      range: '早班',
+      steam: '',   // 蒸汽消耗
+      syrup: '',   // 糖浆加量
+      water: '',   // 水消耗
+      elec: '',    // 电消耗
+      moist: '',   // 水分：1=正常(2)  2=<2  3=>2    （Excel“用123代表水分状态”）
+      note: ''
+    };
+  }
+
+  function teamBlank() {
+    var r = {};
+    TEAMS.forEach(function (t) { r[t] = []; });
+    return r;
+  }
+
+  function blankMonth(year, month) {
+    return {
+      id: 'm' + Date.now() + Math.random().toString(36).slice(2, 7),
+      year: year, month: month,
+      name: year + '年' + month + '月',
+      teams: teamBlank(),
+      extra: { hygiene: {}, discipline: {}, safety: {}, other: {} },
+      updatedAt: Date.now()
+    };
+  }
+
+  // 数值化：空串/非数字 → null（等价于 Excel 空单元格）
+  function num(v) {
+    if (v === null || v === undefined || v === '') return null;
+    var n = parseFloat(v);
+    return isNaN(n) ? null : n;
+  }
+  function isNormal(rec) {
+    return ['检维修', '停产', '其他'].indexOf(rec.range) < 0;
+  }
+
+  /* ---------- 水分扣分（标准表 B2:B3 / C2:C3） ---------- */
+  function moistDeduct(rec, std) {
+    var rule = (std && std.moistCodeRule) || MOIST_CODE_RULE;
+    var m = String(rec.moist === null || rec.moist === undefined ? '' : rec.moist);
+    if (m === '' || m === '1') return 0;         // 1 → 正常(2)，不扣
+    var hit = rule.filter(function (r) { return r.key === m; })[0];
+    return hit ? hit.score : 0;
+  }
+  // 按实际水分值判定（10.8≤水分≤11.8）
+  function moistValueDeduct(v, std) {
+    var lim = (std && std.moistLimit) || MOIST_LIMIT;
+    var n = num(v);
+    if (n === null) return 0;
+    if (n < lim.min) return lim.low;
+    if (n > lim.max) return lim.high;
+    return 0;
+  }
+
+  /* ---------- 汇总（统计 + 平均分） ---------- */
+  function summarize(list, std) {
+    var s = {
+      steam: 0, syrup: 0, water: 0, elec: 0,
+      cntSteam: 0, cntSyrup: 0, cntWater: 0, cntElec: 0,
+      deduct: 0, cntMoist: 0, cntMoistLow: 0, cntMoistHigh: 0,
+      rows: list.length
+    };
+    list.forEach(function (r) {
+      var v;
+      v = num(r.steam); if (v !== null) { s.steam += v; s.cntSteam++; }
+      v = num(r.syrup); if (v !== null) { s.syrup += v; s.cntSyrup++; }
+      v = num(r.water); if (v !== null) { s.water += v; s.cntWater++; }
+      v = num(r.elec);  if (v !== null) { s.elec += v;  s.cntElec++; }
+      if (String(r.moist || '') !== '') {
+        s.cntMoist++;
+        var d = moistDeduct(r, std);
+        s.deduct += d;
+        if (d < 0) { if (d === -5) s.cntMoistLow++; else s.cntMoistHigh++; }
+      }
+    });
+    var craftMax = (std && std.craftMax) || CRAFT_MAX;
+    s.ratio = s.cntSyrup ? s.steam / s.syrup : null;          // 蒸汽÷糖浆
+    s.avgWater = s.cntWater ? s.water / s.cntWater : null;   // 水量÷正常班（计非空）
+    s.avgElec = s.cntElec ? s.elec / s.cntElec : null;       // 电量÷正常班
+    s.craft = s.cntMoist ? craftMax * (1 - s.cntMoistLow / s.cntMoist - s.cntMoistHigh / s.cntMoist) : craftMax;
+    return s;
+  }
+
+  /* ---------- 中式并列排名（Excel SUMPRODUCT 写法） ---------- */
+  function rankOf(arr, val, asc) {
+    if (val === null || val === undefined) return arr.length + 1;
+    var valid = arr.filter(function (v) { return v !== null && v !== undefined; });
+    if (!valid.length) return 1;
+    var c = 0;
+    valid.forEach(function (v) { if (asc ? v <= val : v >= val) c++; });
+    return c;
+  }
+
+  /* ---------- 积分排名（积分表） ---------- */
+  function computeRanks(month, std) {
+    var sum = {};
+    TEAMS.forEach(function (t) { sum[t] = summarize((month.teams || {})[t] || [], std); });
+
+    var arrRatio = TEAMS.map(function (t) { return sum[t].ratio; });
+    var arrWater = TEAMS.map(function (t) { return sum[t].avgWater; });
+    var arrElec = TEAMS.map(function (t) { return sum[t].avgElec; });
+
+    var out = {};
+    TEAMS.forEach(function (t) {
+      var rSteam = rankOf(arrRatio, sum[t].ratio, true);   // 蒸汽÷糖浆 越低越好
+      var rWater = rankOf(arrWater, sum[t].avgWater, true);
+      var rElec = rankOf(arrElec, sum[t].avgElec, true);
+      var score = rSteam + rWater + rElec;                 // 各班积分（越低越省）
+      out[t] = {
+        sum: sum[t],
+        rankSteam: rSteam, rankWater: rWater, rankElec: rElec,
+        score: score,
+        rankTotal: rankOf(TEAMS.map(function (x) { return out[x] ? out[x].score : null; }), score, true)
+      };
+    });
+    // 最低消耗排名需基于全部四班积分完成
+    var arrScore = TEAMS.map(function (t) { return out[t].score; });
+    TEAMS.forEach(function (t) { out[t].rankTotal = rankOf(arrScore, out[t].score, true); });
+    return out;
+  }
+
+  /* ---------- 校验：返回“请返回重新统计”类提示 ---------- */
+  function validate(list) {
+    var bad = [];
+    list.forEach(function (r, i) {
+      if (String(r.moist || '') !== '' && ['1', '2', '3'].indexOf(String(r.moist)) < 0) {
+        bad.push('第' + (i + 1) + '行 水分状态非法');
+      }
+      if (String(r.date || '').trim() === '') bad.push('第' + (i + 1) + '行 缺日期');
+    });
+    return bad;
+  }
+
+  global.Core = {
+    TEAMS: TEAMS, RANGES: RANGES,
+    MOIST_CODE_RULE: MOIST_CODE_RULE, MOIST_LIMIT: MOIST_LIMIT,
+    SCORE_ITEMS: SCORE_ITEMS, CRAFT_MAX: CRAFT_MAX,
+    DEFAULT_STANDARD: DEFAULT_STANDARD,
+    blankRecord: blankRecord, blankMonth: blankMonth, teamBlank: teamBlank,
+    num: num, isNormal: isNormal,
+    moistDeduct: moistDeduct, moistValueDeduct: moistValueDeduct,
+    summarize: summarize, computeRanks: computeRanks,
+    rankOf: rankOf, validate: validate
+  };
+})(window);
