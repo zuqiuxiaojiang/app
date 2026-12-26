@@ -22,7 +22,9 @@ jobs:
 
       - name: 构建调试版 APK
         working-directory: android
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: 重命名 APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk "消耗考核.apk"
