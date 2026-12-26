@@ -1,0 +1,11 @@
+{
+  "appId": "com.xiaohao.kaohe",
+  "appName": "消耗考核",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "server": {
+    "androidScheme": "https"
+  }
+}
