@@ -20,28 +20,12 @@ jobs:
           distribution: temurin
           java-version: 21
 
-      - name: 设置 Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: 8.11.1
-
-      - name: 安装 Node
-        uses: actions/setup-node@v4
-        with:
-          node-version: 20
-
-
-
       - name: 构建调试版 APK
         working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --offline || ./gradlew :app:assembleDebug --no-daemon
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: 重命名 APK
-        run: |
-          cp android/app/build/outputs/apk/debug/app-debug.apk "消耗考核.apk"
-          ls -lh "消耗考核.apk"
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "消耗考核.apk"
 
       - name: 上传 APK 构件
         uses: actions/upload-artifact@v4
@@ -50,8 +34,8 @@ jobs:
           path: 消耗考核.apk
           retention-days: 30
 
-      - name: 发布到 Release（可选）
-        if: github.event_name != 'pull_request'
+      - name: 发布到 Release
+        if: github.event_name == 'push'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
