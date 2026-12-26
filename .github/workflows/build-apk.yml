@@ -29,13 +29,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 20
-          cache: npm
 
-      - name: npm 安装
-        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
 
-      - name: 同步网页到 Android 工程
-        run: node scripts/sync-web.js
 
       - name: 构建调试版 APK
         working-directory: android
@@ -57,7 +52,6 @@ jobs:
 
       - name: 发布到 Release（可选）
         if: github.event_name != 'pull_request'
-        continue-on-error: true
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
