@@ -1,0 +1,67 @@
+name: 构建APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 安装 JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: 设置 Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.11.1
+
+      - name: 安装 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: npm 安装
+        run: npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+
+      - name: 同步网页到 Android 工程
+        run: node scripts/sync-web.js
+
+      - name: 构建调试版 APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug --no-daemon --offline || ./gradlew :app:assembleDebug --no-daemon
+
+      - name: 重命名 APK
+        run: |
+          cp android/app/build/outputs/apk/debug/app-debug.apk "消耗考核.apk"
+          ls -lh "消耗考核.apk"
+
+      - name: 上传 APK 构件
+        uses: actions/upload-artifact@v4
+        with:
+          name: 消耗考核-APK
+          path: 消耗考核.apk
+          retention-days: 30
+
+      - name: 发布到 Release（可选）
+        if: github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: build-${{ github.run_number }}
+          name: 消耗考核 自动构建 ${{ github.run_number }}
+          files: 消耗考核.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
