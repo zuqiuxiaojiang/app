@@ -1,4 +1,9 @@
-android/.gradle/
-android/build/
+node_modules/
 android/app/build/
-*.apk
+android/build/
+android/.gradle/
+android/capacitor.settings.gradle
+android/app/capacitor.build.gradle
+*.log
+.DS_Store
+dist/
