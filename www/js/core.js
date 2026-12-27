@@ -21,11 +21,14 @@
   var TEAMS = ['甲', '乙', '丙', '丁'];
   var RANGES = ['正常', '检维修'];   // 类型：正常 / 检维修
 
-  // 标准表 水分代码(<2 / >2) → 扣分   B2/B3 → C2/C3
+  // 标准表 水分：代码(1低于/2正常/3高于) 或 实测值(10.8~11.8)，两套标准填哪个都行
+  // 代码口径（用户现场口径）：1=扣5  2=正常  3=扣10  0=无料样  空=正常
   var MOIST_CODE_RULE = [
-    { key: '<2', label: '低于标准(<2)', score: -5 },
-    { key: '>2', label: '高于标准(>2)', score: -10 }
+    { key: '1', label: '代码1（低于，扣5）', score: -5 },
+    { key: '3', label: '代码3（高于，扣10）', score: -10 }
   ];
+  var MOIST_NONE_KEYS = ['0', '0.0', '无', '无料样'];
+  var MOIST_IC = { ok: '✅', low: '↓', high: '↑', none: '🈚', blank: '✅' };
   // 标准表 考核标准 10.8≤水分≤11.8
   var MOIST_LIMIT = { min: 10.8, max: 11.8, low: -5, high: -10 };
   // 各类分值
@@ -54,7 +57,8 @@
       syrup: '',   // 糖浆加量
       water: '',   // 水消耗
       elec: '',    // 电消耗
-      moist: '',   // 水分：1=正常(2)  2=<2  3=>2    （Excel“用123代表水分状态”）
+      moist: '',   // 水分：手动输入，支持 1/2/3 代码，也支持实测值 10.8~11.8
+    moistValue: '',
       note: ''
     };
   }
@@ -95,12 +99,56 @@
   }
 
   /* ---------- 水分扣分（标准表 B2:B3 / C2:C3） ---------- */
+  function isMoistNone(m) {
+    return MOIST_NONE_KEYS.indexOf(String(m === null || m === undefined ? '' : m).trim()) >= 0;
+  }
+  /* 代码口径：1=扣5  2=正常  3=扣10  0=无料样(不参与)  空=正常
+     实测值：绝对值>5 视为实测水分，按 10.8~11.8 区间判定 */
   function moistDeduct(rec, std) {
+    var m0 = rec && (rec.moistValue !== undefined && rec.moistValue !== '' ? rec.moistValue : rec.moist);
+    var m = String(m0 === null || m0 === undefined ? '' : m0).trim();
+    if (m === '' || m === '2' || isMoistNone(m)) return 0;   // 空/2=正常，0=无料样
+    var n = parseFloat(m);
+    if (!isNaN(n) && Math.abs(n) > 5) return moistValueDeduct(n, std);  // 实测值
     var rule = (std && std.moistCodeRule) || MOIST_CODE_RULE;
-    var m = String(rec.moist === null || rec.moist === undefined ? '' : rec.moist);
-    if (m === '' || m === '1') return 0;         // 1 → 正常(2)，不扣
     var hit = rule.filter(function (r) { return r.key === m; })[0];
     return hit ? hit.score : 0;
+  }
+  // 水分状态：ok 正常 / low 偏低 / high 偏高 / none 无料样
+  function moistStatus(rec) {
+    var m0 = rec && (rec.moistValue !== undefined && rec.moistValue !== '' ? rec.moistValue : rec.moist);
+    var m = String(m0 === null || m0 === undefined ? '' : m0).trim();
+    if (m === '') return 'blank';
+    if (isMoistNone(m)) return 'none';
+    var n = parseFloat(m);
+    if (!isNaN(n) && Math.abs(n) > 5) {
+      var lim = (rec && rec.moistLimit) || MOIST_LIMIT;
+      if (n < lim.min) return 'low';
+      if (n > lim.max) return 'high';
+      return 'ok';
+    }
+    if (m === '1') return 'low';
+    if (m === '3') return 'high';
+    return 'ok';
+  }
+  function moistIcon(rec) {
+    var st = moistStatus(rec);
+    // 留空按“正常”显示图例；无料样 🈚
+    if (st === 'blank') return MOIST_IC.blank;
+    return MOIST_IC[st] || '';
+  }
+  // 水分显示：图标 + 原值（代码与实测值都可读）
+  function moistText(rec) {
+    var m0 = rec && (rec.moistValue !== undefined && rec.moistValue !== '' ? rec.moistValue : rec.moist);
+    var m = String(m0 === null || m0 === undefined ? '' : m0).trim();
+    if (m === '') return MOIST_IC.blank;   // 留空也显示正常图例
+    var ic = moistIcon(rec);
+    var n = parseFloat(m);
+    var body;
+    if (isNaN(n)) body = m;
+    else if (Math.abs(n) <= 5) body = m;
+    else body = n.toFixed(1).replace(/\.0$/, '');
+    return ic ? ic + ' ' + body : body;
   }
   // 按实际水分值判定（10.8≤水分≤11.8）
   function moistValueDeduct(v, std) {
@@ -126,7 +174,7 @@
       v = num(r.syrup); if (v !== null) { s.syrup += v; s.cntSyrup++; }
       v = num(r.water); if (v !== null) { s.water += v; s.cntWater++; }
       v = num(r.elec);  if (v !== null) { s.elec += v;  s.cntElec++; }
-      if (String(r.moist || '') !== '') {
+      if (String(r.moist || '') !== '' && !isMoistNone(r.moist)) {
         s.cntMoist++;
         var d = moistDeduct(r, std);
         s.deduct += d;
@@ -183,7 +231,8 @@
   function validate(list) {
     var bad = [];
     list.forEach(function (r, i) {
-      if (String(r.moist || '') !== '' && ['1', '2', '3'].indexOf(String(r.moist)) < 0) {
+      if (String(r.moist || '') !== '' && ['1', '2', '3', '0'].indexOf(String(r.moist)) < 0 &&
+          !(num(r.moist) !== null && Math.abs(num(r.moist)) > 5)) {
         bad.push('第' + (i + 1) + '行 水分状态非法');
       }
       if (String(r.date || '').trim() === '') bad.push('第' + (i + 1) + '行 缺日期');
@@ -199,6 +248,7 @@
     blankRecord: blankRecord, blankMonth: blankMonth, teamBlank: teamBlank,
     num: num, isNormal: isNormal, normType: normType,
     moistDeduct: moistDeduct, moistValueDeduct: moistValueDeduct,
+    moistStatus: moistStatus, moistIcon: moistIcon, isMoistNone: isMoistNone, MOIST_IC: MOIST_IC,
     summarize: summarize, computeRanks: computeRanks,
     rankOf: rankOf, validate: validate
   };
