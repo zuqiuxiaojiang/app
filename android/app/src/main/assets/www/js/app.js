@@ -285,6 +285,40 @@
     });
     tbl.appendChild(b); t2.appendChild(tbl); box.appendChild(t2);
 
+
+    /* 图例说明（对齐参考 NOTE 的“图例说明”） */
+    var lg = el('div', 'card');
+    lg.appendChild(el('div', 'card-h')).textContent = '📖 图例说明';
+    var lt = el('div', 'table-wrap');
+    var ltb = el('table', 'grid');
+    ltb.innerHTML = '<thead><tr><th>符号</th><th>含义</th></tr></thead>';
+    var lb = el('tbody');
+    [['正常', '正常班（计入水/电班次数）'], ['检维修', '检维修（不计入班次数）'],
+     ['✅', '水分合格'], ['↓', '水分偏干（扣5分）'], ['↑', '水分偏潮（扣10分）'], ['—', '无料样（不参与水分计算）']
+    ].forEach(function (r) {
+      var tr = el('tr'); tr.appendChild(el('td', null, r[0])); tr.appendChild(el('td', null, r[1])); lb.appendChild(tr);
+    });
+    ltb.appendChild(lb); lt.appendChild(ltb); lg.appendChild(lt); box.appendChild(lg);
+
+    /* 检维修记录（对齐参考 NOTE 的“检维修记录”） */
+    var rp = el('div', 'card');
+    rp.appendChild(el('div', 'card-h')).textContent = '🔧 检维修记录';
+    var rl = Core.repairList(m);
+    if (!rl.length) {
+      rp.appendChild(el('div', 'empty')).textContent = '本月无检维修记录';
+    } else {
+      var rt = el('div', 'table-wrap');
+      var rtb = el('table', 'grid');
+      rtb.innerHTML = '<thead><tr><th>班组</th><th>日期</th><th>备注</th></tr></thead>';
+      var rb = el('tbody');
+      rl.forEach(function (r) {
+        var tr = el('tr');
+        tr.appendChild(el('td', null, r.team)); tr.appendChild(el('td', null, r.date));
+        tr.appendChild(el('td', null, r.note || '')); rb.appendChild(tr);
+      });
+      rtb.appendChild(rb); rt.appendChild(rtb); rp.appendChild(rt);
+    }
+    box.appendChild(rp);
     var note = el('div', 'hint');
     note.innerHTML = '排名规则：蒸汽÷糖浆、水/班、电/班 三项各自<b>升序</b>取中式并列排名（数值最小=第1），三项相加为“各班积分”，积分最小者为本月最低消耗班。';
     box.appendChild(note);
@@ -576,7 +610,45 @@
 
   /* ---------------- 路由 ---------------- */
   var RENDER = { entry: renderEntry, rank: renderRank, score: renderScore, month: renderMonth, std: renderStd };
-  function renderAll() {
+  
+  /* ---------------- 密码锁（对齐参考 NOTE 的密码验证） ---------------- */
+  var PW = { enabled: false, accept: ['8888'], maxAttempts: 3,
+             title: '请输入密码', hint: '生产消耗报表Pro', placeholder: '密码',
+             submit: '进入', cancel: '退出', errorWrong: '密码错误',
+             errorEmpty: '请输入密码', errorExhausted: '错误次数过多', ok: '验证通过' };
+  function pwGate(cfg) {
+    var c = {}; for (var k in PW) c[k] = PW[k];
+    for (var k2 in (cfg || {})) c[k2] = cfg[k2];
+    if (!c.enabled) return Promise.resolve();
+    return new Promise(function (resolve) {
+      var ov = document.createElement('div');
+      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999';
+      ov.innerHTML = '<div style="background:#fff;border-radius:14px;padding:22px;width:78%;max-width:320px;text-align:center">' +
+        '<div style="font-size:34px">🔒</div><h3 style="margin:8px 0 4px">' + c.title + '</h3>' +
+        '<p style="color:#888;font-size:13px;margin:0 0 14px">' + c.hint + '</p>' +
+        '<input type="password" id="pwInp" placeholder="' + c.placeholder + '" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #ddd;border-radius:8px;font-size:16px;text-align:center">' +
+        '<div id="pwMsg" style="font-size:13px;color:#888;min-height:20px;margin:8px 0"></div>' +
+        '<div style="display:flex;gap:10px"><button id="pwNo" style="flex:1;padding:10px;border:1px solid #ddd;background:#f7f7f7;border-radius:8px">' + c.cancel + '</button>' +
+        '<button id="pwOk" style="flex:1;padding:10px;border:0;background:#2e7d32;color:#fff;border-radius:8px">' + c.submit + '</button></div></div>';
+      document.body.appendChild(ov);
+      var inp = ov.querySelector('#pwInp'), msg = ov.querySelector('#pwMsg');
+      var tryN = 0;
+      setTimeout(function(){ inp.focus(); }, 60);
+      function go() {
+        if (c.accept.indexOf(inp.value) >= 0) {
+          ov.remove(); resolve();
+        } else {
+          tryN++; inp.value = '';
+          if (tryN >= c.maxAttempts) { msg.style.color='#e53935'; msg.textContent = c.errorExhausted; inp.disabled = true; return; }
+          msg.style.color = '#e53935'; msg.textContent = c.errorWrong + '（剩' + (c.maxAttempts - tryN) + '次）';
+        }
+      }
+      ov.querySelector('#pwOk').onclick = go;
+      ov.querySelector('#pwNo').onclick = function () { ov.remove(); if (c.onCancel) c.onCancel(); };
+      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
+    });
+  }
+function renderAll() {
     (RENDER[S.tab] || renderEntry)();
     $$('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.t === S.tab); });
     $$('.page').forEach(function (p) { p.classList.toggle('on', p.id === 'page-' + S.tab); });
@@ -591,6 +663,8 @@
     document.addEventListener('backbutton', function (e) {
       if ($('#dlgMask').classList.contains('show')) { e.preventDefault(); closeEditor(); }
     }, false);
-    renderAll();
+    var booted = false;
+    function boot(){ if (booted) return; booted = true; renderAll(); }
+    pwGate((window.REPORT_CONFIG && window.REPORT_CONFIG.password) || null).then(boot);
   });
 })();
