@@ -7,6 +7,9 @@
 <meta name="format-detection" content="telephone=no">
 <title>生产消耗报表Pro</title>
 <link rel="stylesheet" href="css/app.css">
+  <!-- Excel 解析：优先本地，失败则走CDN -->
+  <script src="js/xlsx.full.min.js"></script>
+  <!-- SheetJS 已内置本地(js/xlsx.full.min.js)，CDN仅作兜底 -->
 </head>
 <body>
 
@@ -19,13 +22,11 @@
 <nav>
   <button class="tab on" data-t="entry">录入</button>
   <button class="tab" data-t="rank">汇总排名</button>
-  <button class="tab" data-t="month">月份</button>
   <button class="tab" data-t="std">考核与标准</button>
 </nav>
 
 <section class="page on" id="page-entry"><div id="entryBox"></div></section>
 <section class="page" id="page-rank"><div id="rankBox"></div></section>
-<section class="page" id="page-month"><div id="monthBox"></div></section>
 <section class="page" id="page-std"><div id="stdBox"></div></section>
 
 <!-- 编辑弹窗 -->
@@ -43,10 +44,12 @@
   </div>
 </div>
 
-<input type="file" id="impFile" accept=".csv,.json,.txt" style="display:none">
+<input type="file" id="impFile" accept=".csv,.json,.txt,.js,.xlsx,.xls" style="display:none">
 <div id="toast"></div>
 
 <script src="js/core.js"></script>
+<script src="js/menu.js"></script>
+<script src="js/dlg.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>
