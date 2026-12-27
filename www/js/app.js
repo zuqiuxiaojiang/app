@@ -68,30 +68,60 @@
     var d = new Date(), p = function (n) { return (n < 10 ? '0' : '') + n; };
     return d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate());
   }
+  function _killMonthBar(){ ['entryBar','monthBar'].forEach(function(id){ var n=document.getElementById(id); if(n&&n.parentNode) n.parentNode.removeChild(n); }); document.querySelectorAll('.month-bar').forEach(function(n){ if(n.parentNode) n.parentNode.removeChild(n); }); }
   function vibrate() { try { navigator.vibrate && navigator.vibrate(15); } catch (e) {} }
 
   /* ---------------- 录入页 ---------------- */
   function renderEntry() {
+    /* 月份切换器（原月份页功能，已并入录入页） */
+    var d0 = new Date();
+    var ml = monthList().length ? monthList() : [{ id: S.currentId, name: (curMonth().name || (d0.getFullYear() + '年' + (d0.getMonth() + 1) + '月')) }];
+    /* 月份工具条（切换/新建/备份/清空）已按需求取消。
+       当前月份仍以“当前月份：YYYY年M月”为准，数据读写不受影响。 */
+    _killMonthBar();
+
     var m = curMonth();
-    var box = $('#entryBox'); box.innerHTML = '';
+    var ebox = $('#entryBox'); ebox.innerHTML = '';
     var ranks = Core.computeRanks(m, S.std);
 
     // 工具条
     var bar = el('div', 'toolbar');
     var bAdd = el('button', 'btn primary', '＋ 新增记录');
-    bAdd.onclick = function () { openEditor(S.edit.team, null); };
-    var bCsv = el('button', 'btn', '导出CSV');
-    bCsv.onclick = exportCSV;
-    var bXls = el('button', 'btn', '导出Excel');
-    bXls.onclick = exportExcel;
-    var bImp = el('button', 'btn', '导入');
-    bImp.onclick = function () { $('#impFile').click(); };
-    bar.appendChild(bAdd); bar.appendChild(bCsv); bar.appendChild(bXls); bar.appendChild(bImp);
-    box.appendChild(bar);
+    bAdd.onclick = function () { openEditor((S.edit && S.edit.team) || S.lastTeam || '甲', null); };
+    var bImp = el('button', 'btn', '导入 \u25be');
+    bImp.onclick = function (ev) {
+      ev.stopPropagation();
+      UI.menu.open(bImp, 'imp', [
+        { t: '\uD83D\uDCC2 选择文件', fn: function () {
+            var f = $('#impFile');
+            if (f) { f.click(); toast('若看不到 .js/.xlsx，请在选择器切“全部文件”，或用“粘贴文本”'); }
+            else { openPasteImport(); }
+          } },
+        { t: '\uD83D\uDCDD 粘贴文本', fn: openPasteImport }
+      ]);
+    };
+    /* 导出统一入口：CSV / Excel / JS / JSON 四项合入一个下拉 */
+    var bMore = el('button', 'btn', '导出 ▾');
+    bMore.setAttribute('data-menu-btn', 'more');
+    bMore.onclick = function (ev) {
+      ev.stopPropagation();
+      UI.menu.open(bMore, 'more', [
+        { t: '导出 CSV（表格）', fn: exportCSV },
+        { t: '导出 Excel（.xlsx）', fn: exportExcel },
+        { t: '导出 JS（data.js）', fn: exportJS },
+        { t: '导出 JSON（data.json）', fn: exportJSON }
+      ]);
+    };
+    bImp.setAttribute('data-menu-btn', 'imp');
+    bar.appendChild(bAdd); bar.appendChild(bMore); bar.appendChild(bImp);
+    var bClr = el('button', 'btn danger', '清除数据');
+    bClr.onclick = clearAllData;
+    bar.appendChild(bClr);
+    ebox.appendChild(bar);
 
     var tip = el('div', 'hint');
     tip.innerHTML = '水分手输：<b>2</b>或留空=正常，<b>1</b>=扣5分，<b>3</b>=扣10分，<b>0</b>=无料样；也可填实测值 <b>10.8~11.8</b>　｜　“检维修”类型不计入水电班次数';
-    box.appendChild(tip);
+    ebox.appendChild(tip);
 
     // 各班卡片
     Core.TEAMS.forEach(function (t) {
@@ -120,9 +150,10 @@
       var tb = el('div', 'table-wrap');
       var tbl = el('table', 'grid');
       tbl.innerHTML = '<thead><tr><th>日期</th><th>类型</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>操作</th></tr></thead>';
+      /* 水分列：纯图例显示（与参考报表一致），不重复显示扣分数 */
       var body = el('tbody');
       if (!list.length) {
-        var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点 ＋ 新增'); td0.colSpan = 9; tr0.appendChild(td0); body.appendChild(tr0);
+        var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点 ＋ 新增'); td0.colSpan = 8; tr0.appendChild(td0); body.appendChild(tr0);
       }
       list.forEach(function (rec) {
         var tr = el('tr');
@@ -134,10 +165,7 @@
         tr.appendChild(el('td', 'num', f1(Core.num(rec.water))));
         tr.appendChild(el('td', 'num', fi(Core.num(rec.elec))));
         var d = Core.moistDeduct(rec, S.std);
-        var raw = (rec.moistValue !== undefined && rec.moistValue !== '') ? rec.moistValue : (rec.moist || '');
-        var td = el('td', 'num' + (d < 0 ? ' warn' : ''), raw + (d < 0 ? '(' + d + ')' : ''));
-        tr.appendChild(td);
-        tr.appendChild(el('td', 'num' + (d < 0 ? ' warn' : ''), d < 0 ? String(d) : '0'));
+        tr.appendChild(el('td', 'num moist-ic', moistIcon(rec, d)));
         var op = el('td', 'op');
         var be = el('button', 'mini', '改'); be.onclick = function () { openEditor(t, rec.id); };
         var bd = el('button', 'mini danger', '删'); bd.onclick = function () { delRecord(t, rec.id); };
@@ -149,12 +177,9 @@
       /* 表格+新增按钮统一包进横向滚动容器，按钮置于表格下方（不再悬浮遮挡记录） */
       var tableWrap = el('div', 'tbl-wrap');
       tableWrap.appendChild(tb);
-      var addBtn = el('button', 'fab', '＋ 新增记录');
-      addBtn.title = '给' + t + '班加记录';
-      addBtn.onclick = function () { openEditor(t, null); };
-      tableWrap.appendChild(addBtn);
+      /* 卡片内新增按钮已移除：统一用顶部「＋ 新增记录」，班组在弹窗下拉里选 */
       card.appendChild(tableWrap);
-      box.appendChild(card);
+      ebox.appendChild(card);
     });
 
     function cell(k, v) { return '<div class="kv-i"><span>' + k + '</span><b>' + v + '</b></div>'; }
@@ -175,31 +200,59 @@
     if (!rec) return;
     S.edit = { team: team, id: id };
 
-    $('#dlgTitle').textContent = (id ? '编辑' : '新增') + team + '班记录';
+    $('#dlgTitle').textContent = (id ? '编辑' : '新增') + '记录';
     var f = $('#dlgForm'); f.innerHTML = '';
+    var dupWarned = false;   /* 改班组撞重复时，只提醒一次 */
 
-    function row(label, node) {
-      var d = el('div', 'frm-r'); d.appendChild(el('label', null, label)); d.appendChild(node); return d;
+    function numInput(v, ph) {
+      var i = el('input'); i.type = 'number'; i.inputmode = 'decimal'; i.step = 'any';
+      i.placeholder = ph || ''; i.value = (v === null || v === undefined) ? '' : v; return i;
     }
+    /* 日期 + 今天/昨天/明天 快捷 */
     var iDate = el('input'); iDate.type = 'date'; iDate.value = rec.date || todayStr();
+    var quick = el('div', 'quick-date');
+    [['今天', 0], ['昨天', -1], ['明天', 1]].forEach(function (q) {
+      var b = el('button', 'mini', q[0]);
+      b.onclick = function () {
+        var d = new Date(); d.setDate(d.getDate() + q[1]);
+        iDate.value = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+      };
+      quick.appendChild(b);
+    });
+    /* 班组：在哪个班点的新增，就默认哪个班；可改 */
+    var iTeam = el('select');
+    Core.TEAMS.forEach(function (t) {
+      var o = el('option', null, t + '班'); o.value = t;
+      if ((rec.team || team) === t) o.selected = true;
+      iTeam.appendChild(o);
+    });
     var iRange = el('select');
     Core.RANGES.forEach(function (r) { var o = el('option', null, r); o.value = r; if (rec.range === r) o.selected = true; iRange.appendChild(o); });
-    var iSteam = numInput(rec.steam, '如 231');
-    var iSyrup = numInput(rec.syrup, '如 93');
-    var iWater = numInput(rec.water, '如 88.7');
-    var iElec = numInput(rec.elec, '如 8010');
-    var iMoist = el('input'); iMoist.type = 'text'; iMoist.inputmode = 'decimal'; iMoist.placeholder = '1 / 2 / 3  或  10.8~11.8';
+    var iSteam = numInput(rec.steam, '如 250');
+    var iSyrup = numInput(rec.syrup, '如 94');
+    var iWater = numInput(rec.water, '如 44.4');
+    var iElec = numInput(rec.elec, '如 9474');
+    var iMoist = el('input'); iMoist.type = 'text'; iMoist.inputmode = 'decimal'; iMoist.placeholder = '留空=不判定';
     iMoist.value = (rec.moistValue !== undefined && rec.moistValue !== '') ? rec.moistValue : (rec.moist || '');
-    var moistHint = el('div', 'hint'); moistHint.style.margin = '4px 0 0'; moistHint.style.fontSize = '12px'; moistHint.style.color = '#888';
-    moistHint.textContent = '手动填写：2/留空=正常，1=扣5分，3=扣10分，0=无料样；也可直接填实测水分（10.8~11.8，超出扣5/扣10）';
 
-    f.appendChild(row('日期', iDate));
-    f.appendChild(row('类型', iRange));
-    f.appendChild(row('蒸汽消耗', iSteam));
-    f.appendChild(row('糖浆加量', iSyrup));
-    f.appendChild(row('水消耗', iWater));
-    f.appendChild(row('电消耗', iElec));
-    f.appendChild(row('水分', iMoist));
+    function fld(label, node, full) {
+      var d = el('div', 'frm-f' + (full ? ' full' : ''));
+      d.appendChild(el('label', null, label)); d.appendChild(node); return d;
+    }
+    var grid = el('div', 'frm-grid');
+    grid.appendChild(fld('日期', iDate));
+    grid.appendChild(fld('班组', iTeam));
+    grid.appendChild(fld('类型', iRange));
+    grid.appendChild(fld('蒸汽消耗', iSteam));
+    grid.appendChild(fld('糖浆加量', iSyrup));
+    grid.appendChild(fld('水消耗', iWater));
+    grid.appendChild(fld('电消耗', iElec));
+    grid.appendChild(fld('水分', iMoist));
+    f.appendChild(grid);
+    f.appendChild(quick);
+
+    var moistHint = el('div', 'hint'); moistHint.style.margin = '6px 0 0'; moistHint.style.fontSize = '12px'; moistHint.style.color = '#888';
+    moistHint.textContent = '水分（0=无料样；123标准2合格 / 考核标准10.8~11.8合格）';
     f.appendChild(moistHint);
 
     var pv = el('div', 'preview'); pv.id = 'dlgPreview';
@@ -211,33 +264,124 @@
     }
     function collect() {
       rec.date = iDate.value; rec.range = iRange.value;
+      S.edit.team = iTeam.value;
       rec.steam = iSteam.value; rec.syrup = iSyrup.value;
       rec.water = iWater.value; rec.elec = iElec.value;
       rec.moist = String(iMoist.value).trim(); rec.moistValue = rec.moist; delete rec.note;
+      /* 编辑时改班组/日期/类型：检测是否与目标班已有记录撞车 */
+      if (id && !dupWarned) {
+        var tl = m.teams[iTeam.value] || [];
+        var hit = tl.filter(function (x) {
+          return x.id !== rec.id && x.date === rec.date && (x.range || '') === (rec.range || '');
+        })[0];
+        if (hit) {
+          dupWarned = true;
+          setTimeout(function () {
+            toast(iTeam.value + '班 ' + rec.date + ' 已有' + (rec.range || '正常') + '记录，保存将覆盖');
+          }, 50);
+        }
+      }
     }
     function preview() {
       collect();
       var d = Core.moistDeduct(rec, S.std);
       var s = Core.summarize((m.teams[team] || []).filter(function (x) { return x.id !== rec.id; }).concat([rec]), S.std);
-      $('#dlgPreview').innerHTML = '水分扣分：<b class="' + (d < 0 ? 'warn' : 'ok') + '">' + (d ? d : '0') + '</b>　｜　本班累计 汽÷糖浆 <b>' + f3(s.ratio) +
-        '</b>　水/班 <b>' + f1(s.avgWater) + '</b>　电/班 <b>' + fi(s.avgElec) + '</b>　工艺分 <b>' + f2(s.craft) + '</b>';
+      var pvBox = $('#dlgPreview'); pvBox.textContent = '';
+      [['水分扣分', (d < 0 ? 'warn' : 'ok'), (d ? d : '0')], ['汽÷糖浆', '', f3(s.ratio)],
+       ['水/班', '', f1(s.avgWater)], ['电/班', '', fi(s.avgElec)], ['工艺分', '', f2(s.craft)]].forEach(function (kv) {
+        var sp = document.createElement('span'); sp.className = 'pv-i';
+        sp.textContent = kv[0] + ' ';
+        var b2 = document.createElement('b'); if (kv[1]) b2.className = kv[1]; b2.textContent = kv[2];
+        sp.appendChild(b2); pvBox.appendChild(sp);
+      });
     }
     $$('#dlgForm input, #dlgForm select').forEach(function (n) { n.oninput = preview; n.onchange = preview; });
     preview();
 
-    $('#dlgMask').classList.add('show');
+    var _mk=$('#dlgMask'); if(_mk){ _mk.style.display='flex'; _mk.classList.add('show'); }
+    try{ if(window.Dlg){ Dlg.bindClose(); Dlg.probe($('#dlgForm .frm-grid')||document.createElement('div')); } }catch(_e){}
     $('#dlgCancel').onclick = closeEditor;
+    $('#dlgCancel2').onclick = closeEditor;   /* 底部「取消」：之前漏绑，点了没反应 */
     $('#dlgSave').onclick = function () {
       collect();
       if (!rec.date) { toast('请选择日期'); return; }
-      if (!id) { m.teams[team] = list.concat([rec]); }
-      m.updatedAt = Date.now(); save(); closeEditor(); renderEntry(); vibrate(); toast('已保存');
+      if (!id) {
+        m.teams[team] = list.concat([rec]);
+      } else {
+        var dst = iTeam.value;
+        /* 班组被改动：从原班移除，按日期插进目标班；同日期同类型则覆盖 */
+        if (dst !== team) {
+          m.teams[team] = (m.teams[team] || []).filter(function (x) { return x.id !== rec.id; });
+          var dl = m.teams[dst] || [];
+          var idx = -1;
+          for (var i = 0; i < dl.length; i++) {
+            if (dl[i].date === rec.date && (dl[i].range || '') === (rec.range || '')) { idx = i; break; }
+          }
+          if (idx >= 0) { rec.id = dl[idx].id; dl[idx] = rec; }
+          else { dl.push(rec); dl.sort(function (a, b) { return String(a.date).localeCompare(String(b.date)); }); }
+          m.teams[dst] = dl;
+        } else {
+          var li = -1;
+          for (var j = 0; j < list.length; j++) { if (list[j].id === rec.id) { li = j; break; } }
+          if (li >= 0) { list[li] = rec; } else { list.push(rec); }
+          m.teams[team] = list;
+        }
+      }
+      m.updatedAt = Date.now(); save(); closeEditor(); renderEntry(); vibrate(); toast(id ? '已更新' : '已保存');
     };
   }
-  function closeEditor() { $('#dlgMask').classList.remove('show'); }
+  function closeEditor() {
+    try {
+      var a = document.activeElement;
+      if (a && typeof a.blur === 'function') a.blur();      /* 焦点留在input时，部分WebView关不掉 */
+      var mk = $('#dlgMask');
+      if (mk) { mk.classList.remove('show'); mk.style.display = 'none'; }   /* 必须显式none：置空会被.mask{display:none}接管，导致关不掉 */
+      var f = $('#dlgForm'); if (f) f.innerHTML = '';        /* 清掉旧输入框，避免残留 */
+    } catch (e) {
+      var m2 = document.getElementById('dlgMask');
+      if (m2) m2.style.display = 'none';
+    }
+  }
 
   /* ---------------- 汇总排名页 ---------------- */
-  function renderRank() {
+  function exportJS() {
+  var m = curMonth(), all = [];
+  Core.TEAMS.forEach(function (t) { (m.teams[t] || []).forEach(function (r) { all.push(rec2obj(t, r)); }); });
+  var txt = '/* 生产消耗报表Pro 导出 · 可直接用于 NOTE 网页版 */\nvar PRODUCTION_DATA = ' + JSON.stringify(all, null, 2) + ';\n';
+  if (typeof PRODUCTION_DATA !== 'undefined') {}
+  dlFile(txt, 'data.js', 'application/javascript');
+  toast('已导出 data.js（' + all.length + ' 条）');
+}
+function exportJSON() {
+  var m = curMonth(), all = [];
+  Core.TEAMS.forEach(function (t) { (m.teams[t] || []).forEach(function (r) { all.push(rec2obj(t, r)); }); });
+  dlFile(JSON.stringify(all, null, 2), 'data.json', 'application/json');
+  toast('已导出 data.json（' + all.length + ' 条）');
+}
+function rec2obj(team, r) {
+  return { 日期: r.date || '', 班组: team, 类型: r.type || '正常', 蒸汽消耗: num(r.steam), 糖浆加量: num(r.syrup), 水消耗: num(r.water), 电消耗: num(r.elec), 水分: (r.moistValue === undefined || r.moistValue === null ? (r.moist === undefined ? '' : r.moist) : r.moistValue) };
+  function num(v) { var n = parseFloat(v); return isNaN(n) ? null : n; }
+}
+function dlFile(txt, name, mime) {
+  try {
+    var b = new Blob(['\ufeff' + txt], { type: mime + ';charset=utf-8' });
+    var a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = name;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1500);
+  } catch (e) { toast('导出失败：' + e.message); }
+}
+function moistIcon(rec, d) {
+  var raw = (rec.moistValue !== undefined && rec.moistValue !== '') ? rec.moistValue : (rec.moist || '');
+  var t = String(raw).trim();
+  if (t === '0' || t === '0.0' || t === '00') return '\uD83D\uDE9A';        // 无料样
+  if (t === '') return '\uD83D\uDC4C';                                      // 留空=正常
+  if (t === '2') return '\uD83D\uDC4C';                                     // 正常
+  if (t === '1') return '\uD83D\uDC27';                                     // 偏低
+  if (t === '3') return '\uD83D\uDCA7';                                     // 偏高
+  if (d < 0) return (d <= -10 ? '\uD83D\uDCA7' : '\uD83D\uDC27');          // 实测值超区间
+  return '\uD83D\uDC4C';
+}
+function renderRank() {
     var m = curMonth();
     var ranks = Core.computeRanks(m, S.std);
     var box = $('#rankBox'); box.innerHTML = '';
@@ -343,79 +487,6 @@
     var tip = el('div', 'hint');
     tip.innerHTML = '工艺分公式：<b>40×(1−低于次数÷已填水分次数−高于次数÷已填水分次数)</b>，全部正常即 40 分。';
     box.appendChild(tip);
-  }
-
-  /* ---------------- 月份页 ---------------- */
-  function renderMonth() {
-    var box = $('#monthBox'); box.innerHTML = '';
-    var d = new Date();
-    var bar = el('div', 'toolbar');
-    var y = el('select');
-    for (var yy = d.getFullYear() - 2; yy <= d.getFullYear() + 1; yy++) {
-      var o = el('option', null, yy + '年'); o.value = yy; if (yy === d.getFullYear()) o.selected = true; y.appendChild(o);
-    }
-    var mo = el('select');
-    for (var mm = 1; mm <= 12; mm++) {
-      var o2 = el('option', null, mm + '月'); o2.value = mm; if (mm === d.getMonth() + 1) o2.selected = true; mo.appendChild(o2);
-    }
-    var bNew = el('button', 'btn primary', '新建/切换月份');
-    bNew.onclick = function () {
-      var Y = parseInt(y.value), M = parseInt(mo.value);
-      var exist = monthList().filter(function (x) { return x.year === Y && x.month === M; })[0];
-      if (exist) { S.currentId = exist.id; save(); toast('已切换到 ' + exist.name); }
-      else {
-        var n = Core.blankMonth(Y, M); S.months[n.id] = n; S.currentId = n.id; save();
-        toast('已创建 ' + n.name);
-      }
-      renderAll();
-    };
-    bar.appendChild(y); bar.appendChild(mo); bar.appendChild(bNew);
-    box.appendChild(bar);
-
-    var cur = curMonth();
-    var info = el('div', 'card');
-    var kv = el('div', 'kv');
-    var total = Core.TEAMS.reduce(function (a, t) { return a + ((cur.teams || {})[t] || []).length; }, 0);
-    kv.innerHTML = '<div class="kv-i"><span>当前月份</span><b>' + esc(cur.name) + '</b></div>' +
-      '<div class="kv-i"><span>记录条数</span><b>' + total + '</b></div>' +
-      '<div class="kv-i"><span>更新时间</span><b>' + new Date(cur.updatedAt || Date.now()).toLocaleString('zh-CN') + '</b></div>';
-    info.appendChild(kv);
-    var bar2 = el('div', 'toolbar');
-    var bDl = el('button', 'btn', '备份全部(JSON)'); bDl.onclick = backupAll;
-    var bRs = el('button', 'btn danger', '清空本月'); bRs.onclick = function () {
-      if (confirmBox('确定清空 ' + cur.name + ' 的全部记录？')) {
-        cur.teams = Core.teamBlank(); cur.extra = { hygiene: {}, discipline: {}, safety: {}, other: {} };
-        cur.updatedAt = Date.now(); save(); renderAll(); toast('已清空');
-      }
-    };
-    bar2.appendChild(bDl); bar2.appendChild(bRs);
-    info.appendChild(bar2);
-    box.appendChild(info);
-
-    var list = monthList();
-    if (list.length > 1) {
-      var t3 = el('div', 'table-wrap');
-      var tbl = el('table', 'grid');
-      tbl.innerHTML = '<thead><tr><th>月份</th><th>条数</th><th>操作</th></tr></thead>';
-      var b = el('tbody');
-      list.forEach(function (x) {
-        var tr = el('tr');
-        if (x.id === S.currentId) tr.className = 'cur';
-        var n = Core.TEAMS.reduce(function (a, t) { return a + ((x.teams || {})[t] || []).length; }, 0);
-        tr.appendChild(el('td', null, x.name + (x.id === S.currentId ? ' ✓' : '')));
-        tr.appendChild(el('td', 'num', n));
-        var td = el('td', 'op');
-        if (x.id !== S.currentId) {
-          var bs = el('button', 'mini', '切换'); bs.onclick = function () { S.currentId = x.id; save(); renderAll(); };
-          var bd = el('button', 'mini danger', '删'); bd.onclick = function () {
-            if (confirmBox('删除 ' + x.name + ' 的全部数据？')) { delete S.months[x.id]; if (S.currentId === x.id) S.currentId = null; save(); renderAll(); }
-          };
-          td.appendChild(bs); td.appendChild(bd);
-        } else td.textContent = '当前';
-        tr.appendChild(td); b.appendChild(tr);
-      });
-      tbl.appendChild(b); t3.appendChild(tbl); box.appendChild(t3);
-    }
   }
 
   /* ---------------- 标准页 ---------------- */
@@ -556,8 +627,9 @@
     return m[String(k || '').replace(/^\s+|\s+$/g, '')] || null;
   }
   function pick(row, key) {
-    for (var k in row) if (row.hasOwnProperty(k) && normKey(k) === key) return row[k];
-    return undefined;
+    var _a = row[key]; if (_a !== undefined && _a !== null && String(_a).trim() !== '') return _a; // 内部英文字段优先
+    var _fb; for (var k in row) if (row.hasOwnProperty(k) && normKey(k) === key) { _fb = row[k]; break; }
+    return _fb === undefined ? _a : _fb;
   }
   function CSVtoRows(text) {
     var t = String(text || '').replace(/^\ufeff/, ''), rows = [], cur = [], f = '', q = false, i;
@@ -585,26 +657,88 @@
     }
     return out;
   }
+  function normDate(v) {
+    var s = String(v === undefined || v === null ? '' : v).trim();
+    if (!s) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    var m = s.match(/^(\d{4})[-\/.年](\d{1,2})[-\/.月](\d{1,2})/);
+    if (m) return m[1] + '-' + (m[2].length < 2 ? '0' : '') + m[2] + '-' + (m[3].length < 2 ? '0' : '') + m[3];
+    m = s.match(/^(\d{1,2})[-\/.月](\d{1,2})/);            /* 12-25 / 12/25 → 补当前年 */
+    if (m) { var y = new Date().getFullYear(); return y + '-' + (m[1].length < 2 ? '0' : '') + m[1] + '-' + (m[2].length < 2 ? '0' : '') + m[2]; }
+    if (/^\d{5}$/.test(s) || /^\d{8}$/.test(s)) {          /* Excel 序列号或 yyyymmdd */
+      if (/^\d{8}$/.test(s)) { var n8 = parseInt(s, 10); return (n8 >= 19000101 && n8 <= 21001231) ? s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) : ''; }
+      var d = new Date(Date.UTC(1899, 11, 30) + parseInt(s, 10) * 864e5);
+      if (!isNaN(d.getTime())) return d.toISOString().slice(0, 10);
+    }
+    var t2 = new Date(s);
+    return isNaN(t2.getTime()) ? '' : t2.toISOString().slice(0, 10);
+  }
+  function normTeam(v) {
+    var s = String(v === undefined || v === null ? '' : v).trim();
+    if (!s) return '';
+    if (Core.TEAMS.indexOf(s) >= 0) return s;
+    var m = s.match(/([甲乙丙丁])/);
+    if (m) return m[1];
+    var full = { '甲班': '甲', '乙班': '乙', '丙班': '丙', '丁班': '丁', '一班': '甲', '二班': '乙', '三班': '丙', '四班': '丁' };
+    return full[s] || '';
+  }
   function addRec(team, obj) {
-    var date = String(pick(obj, 'date') || '').trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-    var mm = curMonth(), t = String(team || pick(obj, 'team') || '').replace(/班.*$/, '').replace(/^\s+|\s+$/g, '');
+    var date = normDate(pick(obj, 'date'));
+    if (!date) return false;
+    var t = normTeam(team || pick(obj, 'team'));
     if (Core.TEAMS.indexOf(t) < 0) return false;
+    var ym = String(pick(obj, 'month') || '').replace(/[^\d]/g, '');
+    var key = ym.length >= 6 ? ym.slice(0, 4) + '-' + ym.slice(4, 6) : date.slice(0, 7);
+    /* 关键：按记录自身日期落位，不能用 curMonth()（否则异月记录全被塞进当前月或丢弃） */
+    if (!S.months[key]) S.months[key] = Core.blankMonth(key);
+    var mm = S.months[key];
+    if (!mm.teams) mm.teams = {};
     var r = Core.blankRecord(date);
     r.range = String(pick(obj, 'type') || '正常').trim() || '正常';
-    if (['正常', '检维修'].indexOf(r.range) < 0) r.range = (r.range === '检维修' ? '检维修' : '正常');
+    if (r.range !== '检维修') r.range = '正常';  // 只认“检维修”，其他错字一律按正常
     r.steam = pick(obj, 'steam'); r.syrup = pick(obj, 'syrup');
     r.water = pick(obj, 'water'); r.elec = pick(obj, 'elec');
     r.moist = String(pick(obj, 'moist') === undefined || pick(obj, 'moist') === null ? '' : pick(obj, 'moist')).trim();
     r.moistValue = r.moist;
-    mm.teams[t] = (mm.teams[t] || []).concat([r]);
+    var arr = mm.teams[t] = (mm.teams[t] || []);
+    /* 自动去重：同月+同班组+同日期+同类型 视为同一条，新导入的覆盖旧的 */
+    var sig = date + '|' + r.range;
+    for (var i = 0; i < arr.length; i++) {
+      if ((normDate(arr[i].date) || arr[i].date) + '|' + (arr[i].range || '正常') === sig) {
+        r.id = arr[i].id || r.id; arr[i] = r; DUP++; return true;
+      }
+    }
+    arr.push(r);
     return true;
   }
+  var DUP = 0;
   function importRows(objs) {
-    var n = 0;
-    objs.forEach(function (o) { if (addRec(null, o)) n++; });
-    save(); renderAll();
-    toast(n ? ('导入 ' + n + ' 条') : '没有可导入的记录（检查日期/班组列）');
+    var n = 0, keys = {}, k, before = {};
+    /* 必须深拷贝条数：存引用会被后面的新增同步撑大，导致 c>b 永远不成立 */
+    for (k in S.months) {
+      if (!S.months.hasOwnProperty(k)) continue;
+      var _t = S.months[k].teams || {}, _c = 0;
+      for (var _x in _t) if (_t.hasOwnProperty(_x)) _c += (_t[_x] || []).length;
+      before[k] = _c;
+    }
+    (objs || []).forEach(function (o) { if (addRec(o && o.team, o)) n++; });  // addRec第一参数是班组
+    for (k in S.months) {
+      if (!S.months.hasOwnProperty(k)) continue;
+      var tt = S.months[k].teams || {}, c = 0;
+      for (var t in tt) if (tt.hasOwnProperty(t)) c += (tt[t] || []).length;
+      var b = before[k] || 0;
+      if (c > b) keys[k] = c - b;
+    }
+    save();
+    var ks = Object.keys(keys);
+    if (ks.length) {                       /* 跳到新增最多的月份，避免“导了看不见” */
+      ks.sort(function (a, b) { return keys[b] - keys[a]; });
+      if (S.month !== ks[0]) { S.month = ks[0]; }
+    }
+    renderAll();
+    var msg = n ? ('导入 ' + n + ' 条' + (ks.length > 1 ? '，跨 ' + ks.length + ' 个月' : '')) : '没有可导入的记录（检查日期/班组列）';
+    if (DUP) msg += '，自动去重 ' + DUP + ' 条';
+    toast(msg);
     return n;
   }
   function parseDataModule(t) {
@@ -613,13 +747,115 @@
     return JSON.parse(t.slice(i, j + 1).replace(/([{,])\s*([A-Za-z_\u4e00-\u9fa5][\w\u4e00-\u9fa5]*)\s*:/g, '$1"$2":')
       .replace(/'([^']*)'/g, '"$1"').replace(/,\s*([\]}])/g, '$1'));
   }
+  /* 从任意结构里挖出记录数组（兼容 data.js / data.json / 备份 / 包裹对象） */
+  function extractRecords(o, _top) {
+    var i, k;
+    if (Object.prototype.toString.call(o) === '[object Array]') return o;
+    if (o && typeof o === 'object') {
+      if (_top && o.months && typeof o.months === 'object') {   // 备份文件 {months:{...}}
+        var all = [];
+        for (k in o.months) if (o.months.hasOwnProperty(k) && Object.prototype.toString.call(o.months[k].teams) === '[object Object]') {
+          var tm = o.months[k].teams;
+          for (var t in tm) if (tm.hasOwnProperty(t) && Object.prototype.toString.call(tm[t]) === '[object Array]') {
+            tm[t].forEach(function (r) { all.push(Object.assign({ 日期: r.date, 班组: t, 类型: r.range }, r)); });
+          }
+        }
+        return all.length ? all : null;
+      }
+      var keys = ['records', 'data', 'list', 'rows', 'items', 'PRODUCTION_DATA', '生产数据'];
+      for (i = 0; i < keys.length; i++) {
+        if (Object.prototype.toString.call(o[keys[i]]) === '[object Array]') return o[keys[i]];
+      }
+      var hit = [];
+      for (k in o) {
+        if (!o.hasOwnProperty(k)) continue;
+        if (Object.prototype.toString.call(o[k]) === '[object Array]') {
+          o[k].forEach(function (r) { hit.push(mergeMonth(r, k)); });
+        }
+      }
+      if (hit.length) return hit;
+      if (o['日期'] || o.date) return [o];
+    }
+    return null;
+  }
+  function mergeMonth(r, key) {
+    if (r && typeof r === 'object' && !r['月份'] && !r.month && /^\d{4}-\d{2}$/.test(String(key))) {
+      var c = {}; for (var k in r) if (r.hasOwnProperty(k)) c[k] = r[k];
+      c['月份'] = key; return c;
+    }
+    return r;
+  }
+  /* xlsx 解析（SheetJS 存在时才可用） */
+  function parseXlsx(buf) {
+    if (typeof XLSX === 'undefined' || !XLSX || !XLSX.read) throw new Error('缺少Excel解析组件，请用CSV或JSON导入');
+    var wb = XLSX.read(new Uint8Array(buf), { type: 'array' }), out = [], i;
+    for (i = 0; i < wb.SheetNames.length; i++) {
+      var sh = wb.Sheets[wb.SheetNames[i]];
+      if (!sh || /^统计|汇总/i.test(wb.SheetNames[i])) continue;
+      var rows = XLSX.utils.sheet_to_json(sh, { header: 1, defval: '' });
+      if (rows.length > 1) {
+        var oo = rowsToObjs(rows);
+        var sn = String(wb.SheetNames[i] || '').replace(/班.*$/, '').trim();
+        oo.forEach(function (r) {                 /* 本App导出的xlsx：班组在页签名上，补回该列 */
+          if (!normTeam(pick(r, 'team')) && Core.TEAMS.indexOf(sn) >= 0) r['班组'] = sn;
+        });
+        out = out.concat(oo);
+      }
+    }
+    return out;
+  }
+  /* ---------- 导入方式菜单：选择文件 / 粘贴文本（绕开文件选择器过滤） ---------- */
+  function openPasteImport() {
+    var mask = el('div', 'modal-mask');
+    var box = el('div', 'modal');
+    box.style.maxWidth = '560px';
+    box.innerHTML = '<h3>\uD83D\uDCDD 粘贴导入</h3>'
+      + '<p class="muted" style="margin:6px 0 8px;font-size:12px;line-height:1.6">'
+      + '把 data.js / data.json / CSV 的<b>内容</b>整段粘进来，点确定即可，不用选文件。<br>'
+      + '（.xls/.xlsx 是二进制，无法粘贴，请用“选择文件”）</p>';
+    var ta = document.createElement('textarea');
+    ta.style.cssText = 'width:100%;height:180px;font-size:12px;font-family:monospace;padding:8px;border:1px solid #d0d7e2;border-radius:8px;box-sizing:border-box';
+    ta.placeholder = '[\n  {"日期":"2026-12-25","班组":"甲班","类型":"正常",\n   "蒸汽消耗":222,"糖浆加量":83,"水消耗":258,"电消耗":23491,"水分":1}\n]';
+    box.appendChild(ta);
+    var row = el('div', 'row'); row.style.marginTop = '10px';
+    var bOk = el('button', 'btn primary', '确定导入');
+    var bNo = el('button', 'btn', '取消');
+    bOk.onclick = function () {
+      var t = String(ta.value || '').trim();
+      if (!t) { toast('先粘贴内容'); return; }
+      try {
+        var arr = null;
+        /* 全量备份 JSON */
+        if (t.charAt(0) === '{' && /"months"/.test(t)) {
+          var o = JSON.parse(t);
+          if (!confirmBox('导入将合并月份数据，继续？')) return;
+          S.months = Object.assign(S.months, o.months || {});
+          if (o.std) S.std = Object.assign(S.std, o.std);
+          save(); renderAll(); mask.remove(); toast('已导入备份'); return;
+        }
+        /* data.js（PRODUCTION_DATA=[...]）或 data.json（数组） */
+        if (t.charAt(0) === '[' || /PRODUCTION_DATA|records|"data"\s*:/.test(t.slice(0, 400))) {
+          var raw = t.charAt(0) === '[' ? JSON.parse(t) : parseDataModule(t);
+          arr = extractRecords(raw);
+        }
+        if (!arr || !arr.length) arr = rowsToObjs(CSVtoRows(t));   /* CSV */
+        if (!arr || !arr.length) { toast('没解析出记录，检查内容格式'); return; }
+        importRows(arr); mask.remove();
+      } catch (e) { toast('导入失败：' + (e && e.message ? e.message : '格式不对')); }
+    };
+    bNo.onclick = function () { mask.remove(); };
+    row.appendChild(bOk); row.appendChild(bNo); box.appendChild(row);
+    mask.appendChild(box); document.body.appendChild(mask);
+    ta.focus();
+  }
+
   function importFile(file) {
-    var fr = new FileReader();
+    var fr = new FileReader(), name = String(file.name || ''), isX = /\.xlsx?$/i.test(name);
     fr.onload = function () {
       try {
-        var t = String(fr.result || ''), name = String(file.name || '');
-        /* 1) 全量备份 */
-        if (/\.json$/i.test(name) && t.charAt(0) === '{' && /"months"/.test(t)) {
+        var t = String(fr.result || '');
+        /* 1) 全量备份（本App导出的备份 JSON） */
+        if (!isX && /\.json$/i.test(name) && t.charAt(0) === '{' && /"months"/.test(t)) {
           var o = JSON.parse(t);
           if (!confirmBox('导入将合并月份数据，继续？')) return;
           S.months = Object.assign(S.months, o.months || {});
@@ -627,20 +863,23 @@
           save(); renderAll(); toast('已导入备份');
           return;
         }
-        /* 2) data.json / data.js（纯数组，列数与本App一致） */
-        if (/\.js$/i.test(name) || (/\.json$/i.test(name) && t.replace(/^\s*/, '').charAt(0) === '[')) {
-          var arr = /\.js$/i.test(name) ? parseDataModule(t) : JSON.parse(t);
-          if (Object.prototype.toString.call(arr) === '[object Array]') { importRows(arr); return; }
+        /* 2) Excel（.xlsx / .xls） */
+        if (isX) { importRows(parseXlsx(fr.result)); return; }
+        /* 3) data.js（PRODUCTION_DATA=[...]）与 data.json（数组或包裹对象） */
+        if (/\.js$/i.test(name) || t.replace(/^\s*/, '').charAt(0) === '[' || /"PRODUCTION_DATA"|records|"data"\s*:/.test(t.slice(0, 400))) {
+          var raw = /\.js$/i.test(name) ? parseDataModule(t) : JSON.parse(t);
+          var arr = extractRecords(raw);
+          if (arr && arr.length) { importRows(arr); return; }
         }
-        /* 3) CSV（含本App导出格式与同结构表） */
+        /* 4) CSV（本App导出格式与同结构表） */
         importRows(rowsToObjs(CSVtoRows(t)));
       } catch (e) { toast('导入失败：' + (e && e.message ? e.message : '格式不对')); }
     };
-    fr.readAsText(file, 'utf-8');
+    if (isX) fr.readAsArrayBuffer(file); else fr.readAsText(file, 'utf-8');
   }
 
   /* ---------------- 路由 ---------------- */
-  var RENDER = { entry: renderEntry, rank: renderRank, month: renderMonth, std: renderStd };
+  var RENDER = { entry: renderEntry, rank: renderRank, std: renderStd };
   function renderAll() {
     if (S.tab === 'score') S.tab = 'std';
     // 单页渲染出错时不再整页白屏：显示该页错误详情，其它页仍可切换
@@ -757,6 +996,7 @@
       $$('.tab').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.t; renderAll(); }; });
       $('#impFile').onchange = function () { if (this.files[0]) { importFile(this.files[0]); this.value = ''; } };
       $('#dlgMask').addEventListener('click', function (e) { if (e.target === this) closeEditor(); });
+      try{ if(window.Dlg) Dlg.bindClose(); }catch(_e){}   /* 取消按钮 capture 兜底 */
       document.addEventListener('backbutton', function (e) {
         if ($('#dlgMask').classList.contains('show')) { e.preventDefault(); closeEditor(); }
       }, false);
@@ -768,4 +1008,28 @@
         + String(err && err.stack || '').split('\n').slice(0, 8).join('<br>'));
     }
   });
+
+  /* ===== 清除全部数据（双重确认，保留考核标准） ===== */
+  function clearAllData(){
+    var months = S.months || {};
+    var ids = Object.keys(months);
+    var n = 0;
+    ids.forEach(function(k){
+      var m = months[k] || {};
+      ['甲','乙','丙','丁'].forEach(function(t){
+        if(m.recs && m.recs[t]) n += m.recs[t].length;
+      });
+    });
+    if(!n){ alert('当前没有数据可清除'); return; }
+    if(!confirm('将删除 '+ids.length+' 个月份、共 '+n+' 条记录（甲乙丙丁全部班组）。\n考核标准会保留。\n\n此操作不可撤销，建议先点「导出」备份。')) return;
+    if(!confirm('最后确认：真的要清空全部 '+n+' 条记录吗？')) return;
+    try{
+      S.months = {};
+      S.currentId = '';
+      S.edit = null;
+      save();
+      if(typeof renderAll==='function') renderAll();
+      alert('已清空 '+n+' 条记录，考核标准已保留。');
+    }catch(e){ alert('清除失败：'+e.message); }
+  }
 })();
