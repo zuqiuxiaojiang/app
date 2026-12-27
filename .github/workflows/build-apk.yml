@@ -1,47 +1,36 @@
-name: 构建APK
+name: Build APK
 
 on:
   push:
-    branches: [main, master]
+    branches: [ main, master ]
   workflow_dispatch:
-
-permissions:
-  contents: write
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v4
 
-
-      - name: 安装 JDK 21
-        uses: actions/setup-java@v5
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
-      - name: 构建调试版 APK
+          java-version: '17'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Grant gradlew permission
+        run: chmod +x android/gradlew
+
+      - name: Build Debug APK
         working-directory: android
-        run: |
-          chmod +x gradlew
-          ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
 
-      - name: 重命名 APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "生产消耗报表Pro.apk"
-
-      - name: 上传 APK 构件
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: 生产消耗报表Pro-APK
-          path: 生产消耗报表Pro.apk
+          name: app-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
-
-      - name: 发布到 Release
-        if: github.event_name == 'push'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: build-${{ github.run_number }}
-          name: 生产消耗报表Pro 自动构建 ${{ github.run_number }}
-          files: 生产消耗报表Pro.apk
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
