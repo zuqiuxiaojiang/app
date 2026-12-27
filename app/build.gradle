@@ -1,0 +1,74 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'com.angelwing.report'
+    compileSdk 34
+
+    defaultConfig {
+        applicationId "com.angelwing.report"
+        minSdk 21
+        targetSdk 34
+        versionCode 1
+        versionName "1.0"
+
+        // 仅中文应用，保留默认资源即可
+        resourceConfigurations += ["zh", "zh-rCN"]
+    }
+
+    buildTypes {
+        release {
+            // 关闭混淆：纯 WebView 壳，无需混淆，避免误伤
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // 未配置正式 keystore 时，用 debug 签名兜底，保证产物一定可安装
+            signingConfig = (signingConfigs.findByName('releaseSign') ?: signingConfigs.debug)
+        }
+    }
+
+    signingConfigs {
+        // CI 中若写入了 keystore.properties，则使用正式签名
+        def kp = rootProject.file('keystore.properties')
+        if (kp.exists()) {
+            def props = new Properties()
+            props.load(new FileInputStream(kp))
+            releaseSign {
+                storeFile rootProject.file(props['storeFile'])
+                storePassword props['storePassword']
+                keyAlias props['keyAlias']
+                keyPassword props['keyPassword']
+            }
+        }
+        debug {
+            storeFile file('debug.keystore')
+            storePassword 'android'
+            keyAlias 'androiddebugkey'
+            keyPassword 'android'
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // 关闭无用的构建特性，加快云端编译
+    buildFeatures {
+        buildConfig false
+        aidl false
+        renderScript false
+        resValues false
+        shaders false
+    }
+
+    // 打包时忽略 APK 中无用的 assets 规则（保留全部网页资源）
+    aaptOptions {
+        noCompress "js", "html", "css"
+    }
+}
+
+dependencies {
+    implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.webkit:webkit:1.8.0'
+}
