@@ -579,20 +579,129 @@
   var RENDER = { entry: renderEntry, rank: renderRank, month: renderMonth, std: renderStd };
   function renderAll() {
     if (S.tab === 'score') S.tab = 'std';
-    (RENDER[S.tab] || renderEntry)();
+    // 单页渲染出错时不再整页白屏：显示该页错误详情，其它页仍可切换
+    try {
+      (RENDER[S.tab] || renderEntry)();
+    } catch (err) {
+      var box = document.getElementById('page-' + S.tab);
+      if (box) {
+        box.classList.add('on');
+        box.innerHTML = '<div style="padding:16px;color:#c00;line-height:1.7;'
+          + 'font-size:14px;word-break:break-all;background:#fff5f5;border-radius:8px;margin:10px">'
+          + '<b>⚠ 本页渲染出错</b><br><br>'
+          + '<b>错误：</b>' + String(err && err.name || '') + ': ' + String(err && err.message || err) + '<br><br>'
+          + '<b>位置：</b>' + String(err && err.stack || '').split('\\n').slice(0, 4).join('<br>')
+          + '<br><br><span style="color:#666">可切到其它页继续使用；把此截图发给开发者即可定位。</span></div>';
+      }
+      try { toast('本页出错，详见页面提示'); } catch (e2) {}
+    }
     $$('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.t === S.tab); });
     $$('.page').forEach(function (p) { p.classList.toggle('on', p.id === 'page-' + S.tab); });
     $('#curName').textContent = (S.months[S.currentId] || {}).name || '';
   }
 
+  /* ===== 全局错误捕获：任何未处理异常都显示出来，不再默默白屏 ===== */
+  var ERRLOG = [];
+  function showErrorBox(title, detail) {
+    var old = document.getElementById('errBox');
+    if (old) old.remove();
+    var d = document.createElement('div');
+    d.id = 'errBox';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;max-height:60vh;overflow:auto;'
+      + 'background:#fff5f5;border:1px solid #e88;border-radius:10px;padding:10px 12px;'
+      + 'color:#b00;font-size:12px;line-height:1.6;word-break:break-all;z-index:99999;'
+      + 'box-shadow:0 2px 10px rgba(0,0,0,.2)';
+    d.innerHTML = '<b>⚠ ' + title + '</b><br><br>' + detail
+      + '<br><br><button id="errCopy" style="padding:6px 14px;border:0;border-radius:6px;'
+      + 'background:#1a73e8;color:#fff;font-size:12px">复制错误信息</button> '
+      + '<button id="errClose" style="padding:6px 14px;border:0;border-radius:6px;'
+      + 'background:#888;color:#fff;font-size:12px">关闭</button>';
+    document.body.appendChild(d);
+    $('#errClose').onclick = function () { d.remove(); };
+    $('#errCopy').onclick = function () {
+      var t = title + '\n' + detail;
+      try {
+        if (navigator.clipboard) { navigator.clipboard.writeText(t); toast('已复制'); }
+        else {
+          var ta = document.createElement('textarea'); ta.value = t;
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy'); ta.remove();
+          toast('已复制');
+        }
+      } catch (e) { toast('复制失败，请直接截图'); }
+    };
+  }
+  window.addEventListener('error', function (e) {
+    ERRLOG.push(e.message);
+    showErrorBox('脚本错误',
+      '<b>信息：</b>' + String(e.message || '') + '<br>'
+      + '<b>位置：</b>' + String(e.filename || '').split('/').pop() + ':' + (e.lineno || '?')
+      + ':' + (e.colno || '?') + '<br>'
+      + '<b>堆栈：</b><br>' + String(e.error && e.error.stack || '(无)').split('\n').slice(0, 6).join('<br>'));
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    ERRLOG.push('Promise: ' + e.reason);
+    showErrorBox('异步错误', String(e.reason && e.reason.stack || e.reason));
+  });
+
+  /* ===== 连点标题 5 下：调出诊断面板 ===== */
+  function showDiag() {
+    var pages = $$('.page').map(function (p) { return p.id; }).join(',');
+    var d = document.createElement('div');
+    d.id = 'diagBox';
+    d.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;max-height:70vh;overflow:auto;'
+      + 'background:#0d2b45;color:#9fe;border:1px solid #37a;border-radius:10px;padding:10px 12px;'
+      + 'font-size:11px;line-height:1.6;word-break:break-all;z-index:99999;'
+      + 'font-family:monospace';
+    d.innerHTML = '<b>诊断信息</b><br><br>'
+      + 'UA: ' + String(navigator.userAgent) + '<br>'
+      + '当前页签: ' + S.tab + '<br>'
+      + '页面容器: ' + pages + '<br>'
+      + '月份数: ' + Object.keys(S.months || {}).length + '<br>'
+      + '当前月: ' + String(S.currentId || '') + '<br>'
+      + '渲染函数: ' + Object.keys(RENDER).join(',') + '<br>'
+      + 'std函数: ' + typeof renderStd + '<br>'
+      + 'recordCount: ' + ((S.months[S.currentId] || {}).records || []).length + '<br>'
+      + '错误历史: ' + (ERRLOG.length ? ERRLOG.join(' | ') : '无') + '<br>'
+      + 'localStorage: ' + (function () { try { return (localStorage.getItem(APP_KEY) || '').length + ' 字节'; } catch (e) { return '不可用'; } })()
+      + '<br><br><button id="diagCopy" style="padding:6px 14px;border:0;border-radius:6px;background:#1a73e8;color:#fff;font-size:12px">复制</button> '
+      + '<button id="diagClose" style="padding:6px 14px;border:0;border-radius:6px;background:#456;color:#fff;font-size:12px">关闭</button>';
+    document.body.appendChild(d);
+    $('#diagClose').onclick = function () { d.remove(); };
+    $('#diagCopy').onclick = function () {
+      try {
+        var t = 'UA:' + navigator.userAgent + '\ntab:' + S.tab + '\nrender:' + Object.keys(RENDER).join(',')
+          + '\nstd:' + typeof renderStd + '\nerr:' + ERRLOG.join(' | ');
+        if (navigator.clipboard) navigator.clipboard.writeText(t);
+        toast('已复制');
+      } catch (e) { toast('复制失败，请截图'); }
+    };
+  }
+  var tapCnt = 0, tapTimer = null;
+  function bindDiag() {
+    var t = document.querySelector('.topbar') || document.querySelector('header') || document.body;
+    t.addEventListener('click', function () {
+      tapCnt++;
+      clearTimeout(tapTimer);
+      tapTimer = setTimeout(function () { tapCnt = 0; }, 1500);
+      if (tapCnt >= 5) { tapCnt = 0; showDiag(); }
+    });
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
-    load(); curMonth();
-    $$('.tab').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.t; renderAll(); }; });
-    $('#impFile').onchange = function () { if (this.files[0]) { importFile(this.files[0]); this.value = ''; } };
-    $('#dlgMask').addEventListener('click', function (e) { if (e.target === this) closeEditor(); });
-    document.addEventListener('backbutton', function (e) {
-      if ($('#dlgMask').classList.contains('show')) { e.preventDefault(); closeEditor(); }
-    }, false);
-    renderAll();
+    try {
+      load(); curMonth();
+      $$('.tab').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.t; renderAll(); }; });
+      $('#impFile').onchange = function () { if (this.files[0]) { importFile(this.files[0]); this.value = ''; } };
+      $('#dlgMask').addEventListener('click', function (e) { if (e.target === this) closeEditor(); });
+      document.addEventListener('backbutton', function (e) {
+        if ($('#dlgMask').classList.contains('show')) { e.preventDefault(); closeEditor(); }
+      }, false);
+      bindDiag();
+      renderAll();
+    } catch (err) {
+      showErrorBox('初始化失败',
+        String(err && err.name || '') + ': ' + String(err && err.message || '') + '<br><br>'
+        + String(err && err.stack || '').split('\n').slice(0, 8).join('<br>'));
+    }
   });
 })();
