@@ -1,5 +1,5 @@
 /* ============================================================
- * 消耗考核 · 核心算法
+ * 生产消耗报表Pro · 核心算法
  * 完全复刻 Excel《消耗.xlsx》“标准”表公式
  * ------------------------------------------------------------
  * 统计!B15 =SUM(甲!B3:B33)            蒸汽合计
@@ -19,7 +19,7 @@
   'use strict';
 
   var TEAMS = ['甲', '乙', '丙', '丁'];
-  var RANGES = ['早班', '中班', '晚班', '夜班', '检维修', '停产', '其他'];
+  var RANGES = ['正常', '检维修'];   // 类型：正常 / 检维修
 
   // 标准表 水分代码(<2 / >2) → 扣分   B2/B3 → C2/C3
   var MOIST_CODE_RULE = [
@@ -83,7 +83,15 @@
     return isNaN(n) ? null : n;
   }
   function isNormal(rec) {
-    return ['检维修', '停产', '其他'].indexOf(rec.range) < 0;
+    return normType(rec.range) === '正常';
+  }
+  // 旧数据兼容：历史“停产/其他”等归为检维修，早/中/晚/夜班归为正常
+  function normType(v) {
+    var t = String(v === null || v === undefined ? '' : v).trim();
+    if (t === '正常') return '正常';
+    if (t === '检维修') return '检维修';
+    if (t === '停产' || t === '其他' || t === '检修') return '检维修';
+    return '正常';
   }
 
   /* ---------- 水分扣分（标准表 B2:B3 / C2:C3） ---------- */
@@ -189,7 +197,7 @@
     SCORE_ITEMS: SCORE_ITEMS, CRAFT_MAX: CRAFT_MAX,
     DEFAULT_STANDARD: DEFAULT_STANDARD,
     blankRecord: blankRecord, blankMonth: blankMonth, teamBlank: teamBlank,
-    num: num, isNormal: isNormal,
+    num: num, isNormal: isNormal, normType: normType,
     moistDeduct: moistDeduct, moistValueDeduct: moistValueDeduct,
     summarize: summarize, computeRanks: computeRanks,
     rankOf: rankOf, validate: validate
