@@ -193,7 +193,6 @@
     iMoist.value = (rec.moistValue !== undefined && rec.moistValue !== '') ? rec.moistValue : (rec.moist || '');
     var moistHint = el('div', 'hint'); moistHint.style.margin = '4px 0 0'; moistHint.style.fontSize = '12px'; moistHint.style.color = '#888';
     moistHint.textContent = '手动填写：2/留空=正常，1=扣5分，3=扣10分，0=无料样；也可直接填实测水分（10.8~11.8，超出扣5/扣10）';
-    var iNote = el('input'); iNote.type = 'text'; iNote.value = rec.note || ''; iNote.placeholder = '备注(可选)';
 
     f.appendChild(row('日期', iDate));
     f.appendChild(row('类型', iRange));
@@ -203,7 +202,6 @@
     f.appendChild(row('电消耗', iElec));
     f.appendChild(row('水分', iMoist));
     f.appendChild(moistHint);
-    f.appendChild(row('备注', iNote));
 
     var pv = el('div', 'preview'); pv.id = 'dlgPreview';
     f.appendChild(pv);
@@ -216,7 +214,7 @@
       rec.date = iDate.value; rec.range = iRange.value;
       rec.steam = iSteam.value; rec.syrup = iSyrup.value;
       rec.water = iWater.value; rec.elec = iElec.value;
-      rec.moist = iMoist.value; rec.moistValue = iMoist.value; rec.note = iNote.value;
+      rec.moist = String(iMoist.value).trim(); rec.moistValue = rec.moist; delete rec.note;
     }
     function preview() {
       collect();
@@ -297,14 +295,14 @@
   }
 
   /* ---------------- 考核分页 ---------------- */
-  function renderScore() {
+  function renderScoreBlock() {
     var m = curMonth();
     var ranks = Core.computeRanks(m, S.std);
     var box = $('#scoreBox'); box.innerHTML = '';
     var extra = m.extra || {};
 
     var hd = el('div', 'page-h');
-    hd.innerHTML = '<b>' + esc(m.name) + '</b><span>工艺分按水分自动算，其余四项手动打分</span>';
+    hd.innerHTML = '<b>' + esc(m.name) + ' · 考核打分</b><span>工艺分按水分自动算，其余四项手动打分</span>';
     box.appendChild(hd);
 
     var wrap = el('div', 'table-wrap');
@@ -326,7 +324,7 @@
           m.extra = m.extra || {}; m.extra[k] = m.extra[k] || {};
           var v = parseFloat(inp.value);
           m.extra[k][t] = isNaN(v) ? '' : v;
-          m.updatedAt = Date.now(); save(); renderScore(); toast('已保存');
+          m.updatedAt = Date.now(); save(); renderAll(); toast('已保存');
         };
         td.appendChild(inp); tr.appendChild(td);
       });
@@ -419,6 +417,7 @@
 
   /* ---------------- 标准页 ---------------- */
   function renderStd() {
+    renderScoreBlock();
     var box = $('#stdBox'); box.innerHTML = '';
     var c1 = el('div', 'card');
     c1.appendChild(el('div', 'card-h')).textContent = '水分（代码：1=扣5 / 3=扣10，2与留空为正常；或直接填实测值10.8~11.8）';
@@ -484,7 +483,7 @@
           Core.num(r.syrup) === null ? '' : Core.num(r.syrup),
           Core.num(r.water) === null ? '' : Core.num(r.water),
           Core.num(r.elec) === null ? '' : Core.num(r.elec),
-          Core.moistText ? Core.moistText(r) : r.moist, Core.moistDeduct(r, S.std), r.note || '']);
+          Core.moistText ? Core.moistText(r) : r.moist, Core.moistDeduct(r, S.std)]);
       });
     });
     var ranks = Core.computeRanks(m, S.std);
@@ -528,9 +527,9 @@
       x.push('</Table></Worksheet>');
     }
     Core.TEAMS.forEach(function (t) {
-      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '图例', '水分扣分', '备注']];
+      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '图例', '水分扣分']];
       ((m.teams || {})[t] || []).forEach(function (r) {
-        rows.push([r.date, r.range, Core.num(r.steam), Core.num(r.syrup), Core.num(r.water), Core.num(r.elec), Core.moistText ? Core.moistText(r) : r.moist, Core.moistDeduct(r, S.std), r.note || '']);
+        rows.push([r.date, r.range, Core.num(r.steam), Core.num(r.syrup), Core.num(r.water), Core.num(r.elec), Core.moistText ? Core.moistText(r) : r.moist, Core.moistDeduct(r, S.std)]);
       });
       sheet(t, rows);
     });
@@ -583,6 +582,7 @@
   /* ---------------- 路由 ---------------- */
   var RENDER = { entry: renderEntry, rank: renderRank, score: renderScore, month: renderMonth, std: renderStd };
   function renderAll() {
+    if (S.tab === 'score') S.tab = 'std';
     (RENDER[S.tab] || renderEntry)();
     $$('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.t === S.tab); });
     $$('.page').forEach(function (p) { p.classList.toggle('on', p.id === 'page-' + S.tab); });
