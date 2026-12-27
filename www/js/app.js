@@ -32,6 +32,35 @@
       if (st) S.std = Object.assign(JSON.parse(JSON.stringify(Core.DEFAULT_STANDARD)), st);
     } catch (e) { S.months = {}; }
   }
+  /* ---------------- 清除全部数据 ---------------- */
+  function clearAllData() {
+    var n = 0;
+    try {
+      Object.keys(S.months || {}).forEach(function (k) {
+        var t = (S.months[k] || {}).teams || {};
+        Object.keys(t).forEach(function (tk) { n += ((t[tk] || {}).records || []).length; });
+      });
+    } catch (e) {}
+    var mCnt = Object.keys(S.months || {}).length;
+    if (!n && !mCnt) { toast('当前没有数据可清除'); return; }
+    var ok = confirmBox(
+      '确定清除全部数据吗？\n\n将删除 ' + mCnt + ' 个月份、共 ' + n + ' 条记录（甲乙丙丁全部班组）。\n考核标准会保留，不会被删除。\n\n此操作不可撤销，建议先点「导出」备份。'
+    );
+    if (!ok) return;
+    var ok2 = confirmBox('最后确认：真的要清空全部 ' + n + ' 条记录吗？');
+    if (!ok2) return;
+    try {
+      S.months = {};
+      S.currentId = '';
+      S.edit = { team: (S.lastTeam || '甲'), id: null };
+      save();
+      if (typeof renderAll === 'function') renderAll();
+      toast('已清除全部数据（考核标准已保留）');
+    } catch (e) {
+      toast('清除失败：' + (e && e.message ? e.message : '未知错误'));
+    }
+  }
+
   function curMonth() {
     var d = new Date();
     if (!S.currentId || !S.months[S.currentId]) {
@@ -87,6 +116,7 @@
     // 工具条
     var bar = el('div', 'toolbar');
     var bAdd = el('button', 'btn primary', '＋ 新增记录');
+    /* 顶部新增：默认落到上次录的班组，S.edit 为空时兜底甲班（不能直读 S.edit.team，否则关闭后必崩） */
     bAdd.onclick = function () { openEditor((S.edit && S.edit.team) || S.lastTeam || '甲', null); };
     var bImp = el('button', 'btn', '导入 \u25be');
     bImp.onclick = function (ev) {
@@ -113,10 +143,10 @@
       ]);
     };
     bImp.setAttribute('data-menu-btn', 'imp');
-    bar.appendChild(bAdd); bar.appendChild(bMore); bar.appendChild(bImp);
+    /* 清除全部数据：与新增/导入/导出并列，二次确认后才删 */
     var bClr = el('button', 'btn danger', '清除数据');
     bClr.onclick = clearAllData;
-    bar.appendChild(bClr);
+    bar.appendChild(bAdd); bar.appendChild(bMore); bar.appendChild(bImp); bar.appendChild(bClr);
     ebox.appendChild(bar);
 
     var tip = el('div', 'hint');
@@ -198,7 +228,7 @@
     var list = m.teams[team] || [];
     var rec = id ? list.filter(function (r) { return r.id === id; })[0] : Core.blankRecord(todayStr());
     if (!rec) return;
-    S.edit = { team: team, id: id };
+    S.lastTeam = team; S.edit = { team: team, id: id };
 
     $('#dlgTitle').textContent = (id ? '编辑' : '新增') + '记录';
     var f = $('#dlgForm'); f.innerHTML = '';
@@ -264,7 +294,7 @@
     }
     function collect() {
       rec.date = iDate.value; rec.range = iRange.value;
-      S.edit.team = iTeam.value;
+      S.edit.team = iTeam.value; S.lastTeam = iTeam.value;
       rec.steam = iSteam.value; rec.syrup = iSyrup.value;
       rec.water = iWater.value; rec.elec = iElec.value;
       rec.moist = String(iMoist.value).trim(); rec.moistValue = rec.moist; delete rec.note;
@@ -286,22 +316,17 @@
       collect();
       var d = Core.moistDeduct(rec, S.std);
       var s = Core.summarize((m.teams[team] || []).filter(function (x) { return x.id !== rec.id; }).concat([rec]), S.std);
-      var pvBox = $('#dlgPreview'); pvBox.textContent = '';
-      [['水分扣分', (d < 0 ? 'warn' : 'ok'), (d ? d : '0')], ['汽÷糖浆', '', f3(s.ratio)],
-       ['水/班', '', f1(s.avgWater)], ['电/班', '', fi(s.avgElec)], ['工艺分', '', f2(s.craft)]].forEach(function (kv) {
-        var sp = document.createElement('span'); sp.className = 'pv-i';
-        sp.textContent = kv[0] + ' ';
-        var b2 = document.createElement('b'); if (kv[1]) b2.className = kv[1]; b2.textContent = kv[2];
-        sp.appendChild(b2); pvBox.appendChild(sp);
-      });
+      $('#dlgPreview').innerHTML = '水分扣分：<b class="' + (d < 0 ? 'warn' : 'ok') + '">' + (d ? d : '0') + '</b>　｜　本班累计 汽÷糖浆 <b>' + f3(s.ratio) +
+        '</b>　水/班 <b>' + f1(s.avgWater) + '</b>　电/班 <b>' + fi(s.avgElec) + '</b>　工艺分 <b>' + f2(s.craft) + '</b>';
     }
     $$('#dlgForm input, #dlgForm select').forEach(function (n) { n.oninput = preview; n.onchange = preview; });
     preview();
 
-    var _mk=$('#dlgMask'); if(_mk){ _mk.style.display='flex'; _mk.classList.add('show'); }
-    try{ if(window.Dlg){ Dlg.bindClose(); Dlg.probe($('#dlgForm .frm-grid')||document.createElement('div')); } }catch(_e){}
+    var mkEl = $('#dlgMask');
+    try { mkEl.style.display = 'flex'; } catch (e) {}   /* 显式打开，防第二次进不去 */
+    mkEl.classList.add('show');
     $('#dlgCancel').onclick = closeEditor;
-    $('#dlgCancel2').onclick = closeEditor;   /* 底部「取消」：之前漏绑，点了没反应 */
+    if ($('#dlgCancel2')) $('#dlgCancel2').onclick = closeEditor;   /* 底部取消按钮补绑定 */
     $('#dlgSave').onclick = function () {
       collect();
       if (!rec.date) { toast('请选择日期'); return; }
@@ -331,16 +356,11 @@
     };
   }
   function closeEditor() {
-    try {
-      var a = document.activeElement;
-      if (a && typeof a.blur === 'function') a.blur();      /* 焦点留在input时，部分WebView关不掉 */
-      var mk = $('#dlgMask');
-      if (mk) { mk.classList.remove('show'); mk.style.display = 'none'; }   /* 必须显式none：置空会被.mask{display:none}接管，导致关不掉 */
-      var f = $('#dlgForm'); if (f) f.innerHTML = '';        /* 清掉旧输入框，避免残留 */
-    } catch (e) {
-      var m2 = document.getElementById('dlgMask');
-      if (m2) m2.style.display = 'none';
-    }
+    var mk = $('#dlgMask');
+    try { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); } catch (e) {}
+    try { mk.classList.remove('show'); } catch (e) {}
+    mk.style.display = 'none';            /* 关键：必须显式 none，不能只靠 classList */
+    S.edit = null;
   }
 
   /* ---------------- 汇总排名页 ---------------- */
@@ -996,7 +1016,6 @@ function renderRank() {
       $$('.tab').forEach(function (b) { b.onclick = function () { S.tab = b.dataset.t; renderAll(); }; });
       $('#impFile').onchange = function () { if (this.files[0]) { importFile(this.files[0]); this.value = ''; } };
       $('#dlgMask').addEventListener('click', function (e) { if (e.target === this) closeEditor(); });
-      try{ if(window.Dlg) Dlg.bindClose(); }catch(_e){}   /* 取消按钮 capture 兜底 */
       document.addEventListener('backbutton', function (e) {
         if ($('#dlgMask').classList.contains('show')) { e.preventDefault(); closeEditor(); }
       }, false);
@@ -1008,28 +1027,4 @@ function renderRank() {
         + String(err && err.stack || '').split('\n').slice(0, 8).join('<br>'));
     }
   });
-
-  /* ===== 清除全部数据（双重确认，保留考核标准） ===== */
-  function clearAllData(){
-    var months = S.months || {};
-    var ids = Object.keys(months);
-    var n = 0;
-    ids.forEach(function(k){
-      var m = months[k] || {};
-      ['甲','乙','丙','丁'].forEach(function(t){
-        if(m.recs && m.recs[t]) n += m.recs[t].length;
-      });
-    });
-    if(!n){ alert('当前没有数据可清除'); return; }
-    if(!confirm('将删除 '+ids.length+' 个月份、共 '+n+' 条记录（甲乙丙丁全部班组）。\n考核标准会保留。\n\n此操作不可撤销，建议先点「导出」备份。')) return;
-    if(!confirm('最后确认：真的要清空全部 '+n+' 条记录吗？')) return;
-    try{
-      S.months = {};
-      S.currentId = '';
-      S.edit = null;
-      save();
-      if(typeof renderAll==='function') renderAll();
-      alert('已清空 '+n+' 条记录，考核标准已保留。');
-    }catch(e){ alert('清除失败：'+e.message); }
-  }
 })();
