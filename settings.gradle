@@ -1,0 +1,20 @@
+// ★ pluginManagement 必须是本文件的第一个块，
+//   放在 include 之后会报 "must appear before any other statements"
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+rootProject.name = "生产消耗报表"
+include ':app'
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
