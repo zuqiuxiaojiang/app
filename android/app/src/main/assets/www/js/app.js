@@ -297,7 +297,11 @@
   function renderScoreBlock() {
     var m = curMonth();
     var ranks = Core.computeRanks(m, S.std);
-    var box = $('#scoreBox'); box.innerHTML = '';
+    var box = $('#scoreBox')
+    if (!box) box = document.querySelector('#page-std .score-host')
+    if (!box) { box = document.createElement('div'); box.className = 'score-host';
+      var _sb = $('#stdBox'); if (_sb) { _sb.insertBefore(box, _sb.firstChild) } }
+    box.innerHTML = '';
     var extra = m.extra || {};
 
     var hd = el('div', 'page-h');
