@@ -90,7 +90,7 @@
     box.appendChild(bar);
 
     var tip = el('div', 'hint');
-    tip.innerHTML = '水分（两套标准填哪个都行）：代码 <b>2</b>=正常　<b>1</b>=低于扣5　<b>3</b>=高于扣10　<b>0</b>=无料样🈚　留空=正常；或填实测值，正常区间 <b>10.8~11.8</b>　｜　“检维修”类型不计入水电班次数';
+    tip.innerHTML = '水分手输：<b>2</b>或留空=正常，<b>1</b>=扣5分，<b>3</b>=扣10分，<b>0</b>=无料样；也可填实测值 <b>10.8~11.8</b>　｜　“检维修”类型不计入水电班次数';
     box.appendChild(tip);
 
     // 各班卡片
@@ -119,10 +119,10 @@
       // 记录表
       var tb = el('div', 'table-wrap');
       var tbl = el('table', 'grid');
-      tbl.innerHTML = '<thead><tr><th>日期</th><th>类型</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>操作</th></tr></thead>';
+      tbl.innerHTML = '<thead><tr><th>日期</th><th>类型</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>图例</th><th>说明</th><th>操作</th></tr></thead>';
       var body = el('tbody');
       if (!list.length) {
-        var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点右下角 ＋ 新增'); td0.colSpan = 8; tr0.appendChild(td0); body.appendChild(tr0);
+        var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点右下角 ＋ 新增'); td0.colSpan = 10; tr0.appendChild(td0); body.appendChild(tr0);
       }
       list.forEach(function (rec) {
         var tr = el('tr');
@@ -134,7 +134,13 @@
         tr.appendChild(el('td', 'num', f1(Core.num(rec.water))));
         tr.appendChild(el('td', 'num', fi(Core.num(rec.elec))));
         var d = Core.moistDeduct(rec, S.std);
-        var td = el('td', 'num' + (d < 0 ? ' warn' : ''), String(rec.moist === '' || rec.moist === null ? '' : rec.moist) + (d < 0 ? '(' + d + ')' : ''));
+        var raw = (rec.moistValue !== undefined && rec.moistValue !== '') ? rec.moistValue : (rec.moist || '');
+        var td = el('td', 'num' + (d < 0 ? ' warn' : ''), raw + (d < 0 ? '(' + d + ')' : ''));
+        tr.appendChild(td);
+        var stt = Core.moistStatus ? Core.moistStatus(rec) : '';
+        var STTXT = { ok: '正常', low: '偏低', high: '偏高', none: '无料样', blank: '未填(按正常)' };
+        tr.appendChild(el('td', null, Core.moistIcon ? Core.moistIcon(rec) : ''));
+        tr.appendChild(el('td', null, STTXT[stt] || ''));
         tr.appendChild(td);
         var op = el('td', 'op');
         var be = el('button', 'mini', '改'); be.onclick = function () { openEditor(t, rec.id); };
@@ -183,12 +189,10 @@
     var iSyrup = numInput(rec.syrup, '如 93');
     var iWater = numInput(rec.water, '如 88.7');
     var iElec = numInput(rec.elec, '如 8010');
-    var iMoist = el('select');
-    [{ v: '1', t: '1 - 正常(2)' }, { v: '2', t: '2 - 低于(<2) 扣5' }, { v: '3', t: '3 - 高于(>2) 扣10' }].forEach(function (o) {
-      var op = el('option', null, o.t); op.value = o.v; if (String(rec.moist) === o.v) op.selected = true; iMoist.appendChild(op);
-    });
-    if (String(rec.moist) === '') { var op0 = el('option', null, '未填'); op0.value = ''; op0.selected = true; iMoist.insertBefore(op0, iMoist.firstChild); }
-    var iNote = el('input'); iNote.type = 'text'; iNote.value = rec.note || ''; iNote.placeholder = '备注(可选)';
+    var iMoist = el('input'); iMoist.type = 'text'; iMoist.inputmode = 'decimal'; iMoist.placeholder = '1 / 2 / 3  或  10.8~11.8';
+    iMoist.value = (rec.moistValue !== undefined && rec.moistValue !== '') ? rec.moistValue : (rec.moist || '');
+    var moistHint = el('div', 'hint'); moistHint.style.margin = '4px 0 0'; moistHint.style.fontSize = '12px'; moistHint.style.color = '#888';
+    moistHint.textContent = '手动填写：2/留空=正常，1=扣5分，3=扣10分，0=无料样；也可直接填实测水分（10.8~11.8，超出扣5/扣10）';
 
     f.appendChild(row('日期', iDate));
     f.appendChild(row('类型', iRange));
@@ -197,7 +201,7 @@
     f.appendChild(row('水消耗', iWater));
     f.appendChild(row('电消耗', iElec));
     f.appendChild(row('水分', iMoist));
-    f.appendChild(row('备注', iNote));
+    f.appendChild(moistHint);
 
     var pv = el('div', 'preview'); pv.id = 'dlgPreview';
     f.appendChild(pv);
@@ -210,7 +214,7 @@
       rec.date = iDate.value; rec.range = iRange.value;
       rec.steam = iSteam.value; rec.syrup = iSyrup.value;
       rec.water = iWater.value; rec.elec = iElec.value;
-      rec.moist = iMoist.value; rec.note = iNote.value;
+      rec.moist = String(iMoist.value).trim(); rec.moistValue = rec.moist; delete rec.note;
     }
     function preview() {
       collect();
@@ -260,7 +264,7 @@
         item('电/班', fi(s.avgElec), '第' + r.rankElec) +
         item('蒸汽合计', fi(s.steam), '') +
         item('糖浆合计', fi(s.syrup), '') +
-        item('水分扣分', s.deduct + '', s.cntMoist ? '已填' + s.cntMoist + '次' : '');
+        item('水分扣分', s.deduct + '', s.cntMoist ? '已填' + s.cntMoist + '次' : (Core.moistIcon ? '无料样/未填' : ''));
       c.appendChild(g);
       box.appendChild(c);
       function item(k, v, sub) {
@@ -285,54 +289,20 @@
     });
     tbl.appendChild(b); t2.appendChild(tbl); box.appendChild(t2);
 
-
-    /* 图例说明（对齐参考 NOTE 的“图例说明”） */
-    var lg = el('div', 'card');
-    lg.appendChild(el('div', 'card-h')).textContent = '📖 图例说明';
-    var lt = el('div', 'table-wrap');
-    var ltb = el('table', 'grid');
-    ltb.innerHTML = '<thead><tr><th>符号</th><th>含义</th></tr></thead>';
-    var lb = el('tbody');
-    [['正常', '正常班（计入水/电班次数）'], ['检维修', '检维修（不计入班次数）'],
-     ['✅', '水分合格'], ['↓', '水分偏干（扣5分）'], ['↑', '水分偏潮（扣10分）'], ['—', '无料样（不参与水分计算）']
-    ].forEach(function (r) {
-      var tr = el('tr'); tr.appendChild(el('td', null, r[0])); tr.appendChild(el('td', null, r[1])); lb.appendChild(tr);
-    });
-    ltb.appendChild(lb); lt.appendChild(ltb); lg.appendChild(lt); box.appendChild(lg);
-
-    /* 检维修记录（对齐参考 NOTE 的“检维修记录”） */
-    var rp = el('div', 'card');
-    rp.appendChild(el('div', 'card-h')).textContent = '🔧 检维修记录';
-    var rl = Core.repairList(m);
-    if (!rl.length) {
-      rp.appendChild(el('div', 'empty')).textContent = '本月无检维修记录';
-    } else {
-      var rt = el('div', 'table-wrap');
-      var rtb = el('table', 'grid');
-      rtb.innerHTML = '<thead><tr><th>班组</th><th>日期</th><th>备注</th></tr></thead>';
-      var rb = el('tbody');
-      rl.forEach(function (r) {
-        var tr = el('tr');
-        tr.appendChild(el('td', null, r.team)); tr.appendChild(el('td', null, r.date));
-        tr.appendChild(el('td', null, r.note || '')); rb.appendChild(tr);
-      });
-      rtb.appendChild(rb); rt.appendChild(rtb); rp.appendChild(rt);
-    }
-    box.appendChild(rp);
     var note = el('div', 'hint');
     note.innerHTML = '排名规则：蒸汽÷糖浆、水/班、电/班 三项各自<b>升序</b>取中式并列排名（数值最小=第1），三项相加为“各班积分”，积分最小者为本月最低消耗班。';
     box.appendChild(note);
   }
 
   /* ---------------- 考核分页 ---------------- */
-  function renderScore() {
+  function renderScoreBlock() {
     var m = curMonth();
     var ranks = Core.computeRanks(m, S.std);
     var box = $('#scoreBox'); box.innerHTML = '';
     var extra = m.extra || {};
 
     var hd = el('div', 'page-h');
-    hd.innerHTML = '<b>' + esc(m.name) + '</b><span>工艺分按水分自动算，其余四项手动打分</span>';
+    hd.innerHTML = '<b>' + esc(m.name) + ' · 考核打分</b><span>工艺分按水分自动算，其余四项手动打分</span>';
     box.appendChild(hd);
 
     var wrap = el('div', 'table-wrap');
@@ -354,7 +324,7 @@
           m.extra = m.extra || {}; m.extra[k] = m.extra[k] || {};
           var v = parseFloat(inp.value);
           m.extra[k][t] = isNaN(v) ? '' : v;
-          m.updatedAt = Date.now(); save(); renderScore(); toast('已保存');
+          m.updatedAt = Date.now(); save(); renderAll(); toast('已保存');
         };
         td.appendChild(inp); tr.appendChild(td);
       });
@@ -447,9 +417,10 @@
 
   /* ---------------- 标准页 ---------------- */
   function renderStd() {
+    renderScoreBlock();
     var box = $('#stdBox'); box.innerHTML = '';
     var c1 = el('div', 'card');
-    c1.appendChild(el('div', 'card-h')).textContent = '水分（代码 1/2/3 或 实测值，两套标准填哪个都行）';
+    c1.appendChild(el('div', 'card-h')).textContent = '水分（代码：1=扣5 / 3=扣10，2与留空为正常；或直接填实测值10.8~11.8）';
     var t1 = el('table', 'grid');
     t1.innerHTML = '<thead><tr><th>代码</th><th>含义</th><th>扣分</th></tr></thead>';
     var b1 = el('tbody');
@@ -475,7 +446,7 @@
       '<div class="kv-i"><span>高于扣分</span><b>' + S.std.moistLimit.high + '</b></div>';
     c2.appendChild(kv);
     var tip = el('div', 'hint');
-    tip.innerHTML = '说明：APP 录入用“123代码”（与Excel一致）；若你手上是实测水分值（如11.2），可在备注或直接用区间标准判断：&lt;10.8 扣5，&gt;11.8 扣10。';
+    tip.innerHTML = '说明：APP 录入用“123代码”（与Excel一致）；若你手上是实测水分值（如11.2），可直接填实测水分值（如11.2），<10.8 扣5，>11.8 扣10：&lt;10.8 扣5，&gt;11.8 扣10。';
     c2.appendChild(tip); box.appendChild(c2);
 
     var c3 = el('div', 'card');
@@ -504,7 +475,7 @@
   /* ---------------- 导入导出 ---------------- */
   function csvText() {
     var m = curMonth();
-    var rows = [['月份', '班组', '日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '水分扣分']];
+    var rows = [['月份', '班组', '日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '图例', '水分扣分']];
     Core.TEAMS.forEach(function (t) {
       ((m.teams || {})[t] || []).forEach(function (r) {
         rows.push([m.name, t + '班', r.date, r.range,
@@ -512,7 +483,7 @@
           Core.num(r.syrup) === null ? '' : Core.num(r.syrup),
           Core.num(r.water) === null ? '' : Core.num(r.water),
           Core.num(r.elec) === null ? '' : Core.num(r.elec),
-          r.moist, Core.moistDeduct(r, S.std), r.note || '']);
+          Core.moistText ? Core.moistText(r) : r.moist, Core.moistDeduct(r, S.std)]);
       });
     });
     var ranks = Core.computeRanks(m, S.std);
@@ -556,9 +527,9 @@
       x.push('</Table></Worksheet>');
     }
     Core.TEAMS.forEach(function (t) {
-      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '水分扣分', '备注']];
+      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '图例', '水分扣分']];
       ((m.teams || {})[t] || []).forEach(function (r) {
-        rows.push([r.date, r.range, Core.num(r.steam), Core.num(r.syrup), Core.num(r.water), Core.num(r.elec), r.moist, Core.moistDeduct(r, S.std), r.note || '']);
+        rows.push([r.date, r.range, Core.num(r.steam), Core.num(r.syrup), Core.num(r.water), Core.num(r.elec), Core.moistText ? Core.moistText(r) : r.moist, Core.moistDeduct(r, S.std)]);
       });
       sheet(t, rows);
     });
@@ -597,7 +568,7 @@
           if (/^\d{4}-\d{2}-\d{2}$/.test(String(p[2] || '').trim())) {
             var rec = Core.blankRecord(p[2].trim());
             rec.range = (p[3] || '早班').trim();
-            rec.steam = p[4]; rec.syrup = p[5]; rec.water = p[6]; rec.elec = p[7]; rec.moist = p[8] === '1' || p[8] === '2' || p[8] === '3' ? p[8] : '';
+            rec.steam = p[4]; rec.syrup = p[5]; rec.water = p[6]; rec.elec = p[7]; rec.moist = p[8] || ''; rec.moistValue = p[8] || '';
             var mm = curMonth();
             mm.teams[team] = (mm.teams[team] || []).concat([rec]); n++;
           }
@@ -610,45 +581,8 @@
 
   /* ---------------- 路由 ---------------- */
   var RENDER = { entry: renderEntry, rank: renderRank, score: renderScore, month: renderMonth, std: renderStd };
-  
-  /* ---------------- 密码锁（对齐参考 NOTE 的密码验证） ---------------- */
-  var PW = { enabled: false, accept: ['8888'], maxAttempts: 3,
-             title: '请输入密码', hint: '生产消耗报表Pro', placeholder: '密码',
-             submit: '进入', cancel: '退出', errorWrong: '密码错误',
-             errorEmpty: '请输入密码', errorExhausted: '错误次数过多', ok: '验证通过' };
-  function pwGate(cfg) {
-    var c = {}; for (var k in PW) c[k] = PW[k];
-    for (var k2 in (cfg || {})) c[k2] = cfg[k2];
-    if (!c.enabled) return Promise.resolve();
-    return new Promise(function (resolve) {
-      var ov = document.createElement('div');
-      ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;z-index:9999';
-      ov.innerHTML = '<div style="background:#fff;border-radius:14px;padding:22px;width:78%;max-width:320px;text-align:center">' +
-        '<div style="font-size:34px">🔒</div><h3 style="margin:8px 0 4px">' + c.title + '</h3>' +
-        '<p style="color:#888;font-size:13px;margin:0 0 14px">' + c.hint + '</p>' +
-        '<input type="password" id="pwInp" placeholder="' + c.placeholder + '" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #ddd;border-radius:8px;font-size:16px;text-align:center">' +
-        '<div id="pwMsg" style="font-size:13px;color:#888;min-height:20px;margin:8px 0"></div>' +
-        '<div style="display:flex;gap:10px"><button id="pwNo" style="flex:1;padding:10px;border:1px solid #ddd;background:#f7f7f7;border-radius:8px">' + c.cancel + '</button>' +
-        '<button id="pwOk" style="flex:1;padding:10px;border:0;background:#2e7d32;color:#fff;border-radius:8px">' + c.submit + '</button></div></div>';
-      document.body.appendChild(ov);
-      var inp = ov.querySelector('#pwInp'), msg = ov.querySelector('#pwMsg');
-      var tryN = 0;
-      setTimeout(function(){ inp.focus(); }, 60);
-      function go() {
-        if (c.accept.indexOf(inp.value) >= 0) {
-          ov.remove(); resolve();
-        } else {
-          tryN++; inp.value = '';
-          if (tryN >= c.maxAttempts) { msg.style.color='#e53935'; msg.textContent = c.errorExhausted; inp.disabled = true; return; }
-          msg.style.color = '#e53935'; msg.textContent = c.errorWrong + '（剩' + (c.maxAttempts - tryN) + '次）';
-        }
-      }
-      ov.querySelector('#pwOk').onclick = go;
-      ov.querySelector('#pwNo').onclick = function () { ov.remove(); if (c.onCancel) c.onCancel(); };
-      inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') go(); });
-    });
-  }
-function renderAll() {
+  function renderAll() {
+    if (S.tab === 'score') S.tab = 'std';
     (RENDER[S.tab] || renderEntry)();
     $$('.tab').forEach(function (b) { b.classList.toggle('on', b.dataset.t === S.tab); });
     $$('.page').forEach(function (p) { p.classList.toggle('on', p.id === 'page-' + S.tab); });
@@ -663,8 +597,6 @@ function renderAll() {
     document.addEventListener('backbutton', function (e) {
       if ($('#dlgMask').classList.contains('show')) { e.preventDefault(); closeEditor(); }
     }, false);
-    var booted = false;
-    function boot(){ if (booted) return; booted = true; renderAll(); }
-    pwGate((window.REPORT_CONFIG && window.REPORT_CONFIG.password) || null).then(boot);
+    renderAll();
   });
 })();
