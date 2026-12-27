@@ -28,20 +28,30 @@
     try {
       S.months = JSON.parse(localStorage.getItem(LS_MONTHS) || '{}');
       S.currentId = localStorage.getItem(LS_CUR) || '';
+      S.lastTeam = localStorage.getItem('xm_last_team') || '甲';
       var st = JSON.parse(localStorage.getItem(LS_STD) || 'null');
       if (st) S.std = Object.assign(JSON.parse(JSON.stringify(Core.DEFAULT_STANDARD)), st);
     } catch (e) { S.months = {}; }
   }
   /* ---------------- 清除全部数据 ---------------- */
   function clearAllData() {
-    var n = 0;
+    /* 统计口径兼容两种形态：
+       真实结构是 months[月].teams[班组] = [记录...]（数组）
+       早期/导出备份可能是 teams[班组].records = [...]（对象） */
+    var n = 0, mCnt = 0;
     try {
       Object.keys(S.months || {}).forEach(function (k) {
-        var t = (S.months[k] || {}).teams || {};
-        Object.keys(t).forEach(function (tk) { n += ((t[tk] || {}).records || []).length; });
+        var mo = S.months[k] || {};
+        var t = mo.teams || {};
+        var monthHas = false;
+        Object.keys(t).forEach(function (tk) {
+          var a = t[tk];
+          if (Array.isArray(a)) { n += a.length; if (a.length) monthHas = true; }
+          else if (a && Array.isArray(a.records)) { n += a.records.length; if (a.records.length) monthHas = true; }
+        });
+        if (monthHas) mCnt++;
       });
-    } catch (e) {}
-    var mCnt = Object.keys(S.months || {}).length;
+    } catch (e) { n = 0; mCnt = 0; }
     if (!n && !mCnt) { toast('当前没有数据可清除'); return; }
     var ok = confirmBox(
       '确定清除全部数据吗？\n\n将删除 ' + mCnt + ' 个月份、共 ' + n + ' 条记录（甲乙丙丁全部班组）。\n考核标准会保留，不会被删除。\n\n此操作不可撤销，建议先点「导出」备份。'
@@ -50,10 +60,16 @@
     var ok2 = confirmBox('最后确认：真的要清空全部 ' + n + ' 条记录吗？');
     if (!ok2) return;
     try {
+      /* 保留考核标准，只清记录 */
+      var keepStd = S.std;
       S.months = {};
       S.currentId = '';
       S.edit = { team: (S.lastTeam || '甲'), id: null };
+      try { localStorage.removeItem(LS_MONTHS); } catch (e0) {}
+      try { localStorage.removeItem(LS_CUR); } catch (e1) {}
       save();
+      S.std = keepStd;
+      try { localStorage.setItem(LS_STD, JSON.stringify(keepStd || Core.DEFAULT_STANDARD)); } catch (e2) {}
       if (typeof renderAll === 'function') renderAll();
       toast('已清除全部数据（考核标准已保留）');
     } catch (e) {
@@ -710,7 +726,10 @@ function renderRank() {
     var ym = String(pick(obj, 'month') || '').replace(/[^\d]/g, '');
     var key = ym.length >= 6 ? ym.slice(0, 4) + '-' + ym.slice(4, 6) : date.slice(0, 7);
     /* 关键：按记录自身日期落位，不能用 curMonth()（否则异月记录全被塞进当前月或丢弃） */
-    if (!S.months[key]) S.months[key] = Core.blankMonth(key);
+    if (!S.months[key]) {   /* 注意：blankMonth(年,月) 要两个参数，不能把 '2026-12' 当年份传 */
+      var _p = key.split('-');
+      S.months[key] = Core.blankMonth(parseInt(_p[0], 10) || new Date().getFullYear(), parseInt(_p[1], 10) || 1);
+    }
     var mm = S.months[key];
     if (!mm.teams) mm.teams = {};
     var r = Core.blankRecord(date);
@@ -751,9 +770,11 @@ function renderRank() {
     }
     save();
     var ks = Object.keys(keys);
-    if (ks.length) {                       /* 跳到新增最多的月份，避免“导了看不见” */
+    if (ks.length) {   /* 当月有新增就留当月；当月没新增才跳到新增最多的月份 */
+      var _cur = new Date(), _ck = _cur.getFullYear() + '-' + ('0' + (_cur.getMonth() + 1)).slice(-2);
       ks.sort(function (a, b) { return keys[b] - keys[a]; });
-      if (S.month !== ks[0]) { S.month = ks[0]; }
+      var _pick = (keys[_ck] > 0) ? _ck : ks[0];
+      if (S.currentId !== _pick && S.months[_pick]) S.currentId = _pick;
     }
     renderAll();
     var msg = n ? ('导入 ' + n + ' 条' + (ks.length > 1 ? '，跨 ' + ks.length + ' 个月' : '')) : '没有可导入的记录（检查日期/班组列）';
@@ -849,9 +870,9 @@ function renderRank() {
         if (t.charAt(0) === '{' && /"months"/.test(t)) {
           var o = JSON.parse(t);
           if (!confirmBox('导入将合并月份数据，继续？')) return;
-          S.months = Object.assign(S.months, o.months || {});
+          S.months = Object.assign(S.months, Core.fixMonths ? Core.fixMonths(o.months || {}) : (o.months || {}));
           if (o.std) S.std = Object.assign(S.std, o.std);
-          save(); renderAll(); mask.remove(); toast('已导入备份'); return;
+          curMonth(); save(); renderAll(); mask.remove(); toast('已导入备份'); return;
         }
         /* data.js（PRODUCTION_DATA=[...]）或 data.json（数组） */
         if (t.charAt(0) === '[' || /PRODUCTION_DATA|records|"data"\s*:/.test(t.slice(0, 400))) {
@@ -878,9 +899,9 @@ function renderRank() {
         if (!isX && /\.json$/i.test(name) && t.charAt(0) === '{' && /"months"/.test(t)) {
           var o = JSON.parse(t);
           if (!confirmBox('导入将合并月份数据，继续？')) return;
-          S.months = Object.assign(S.months, o.months || {});
+          S.months = Object.assign(S.months, Core.fixMonths ? Core.fixMonths(o.months || {}) : (o.months || {}));
           if (o.std) S.std = Object.assign(S.std, o.std);
-          save(); renderAll(); toast('已导入备份');
+          curMonth(); save(); renderAll(); toast('已导入备份');
           return;
         }
         /* 2) Excel（.xlsx / .xls） */
