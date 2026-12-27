@@ -49,7 +49,7 @@
   };
 
   function blankRecord(date) {
-    return {
+  return {
       id: 'r' + Date.now() + Math.random().toString(36).slice(2, 7),
       date: date || '',
       range: '早班',
@@ -200,6 +200,32 @@
   }
 
   /* ---------- 积分排名（积分表） ---------- */
+  /* 修坏月份：导入/备份里常有 id缺失、teams是数组、name缺失 的月份，会被页面判空 */
+  function fixMonths(ms) {
+    var out = {}, k;
+    if (Object.prototype.toString.call(ms) === '[object Array]') {
+      ms.forEach(function (m) { if (m && m.year) out[m.year + '-' + ('0' + m.month).slice(-2)] = m; });
+    } else { out = ms || {}; }
+    Object.keys(out).forEach(function (k2) {
+      var m = out[k2] || {};
+      if (!m.year || !m.month) {
+        var pp = String(k2).split('-');
+        m.year = parseInt(pp[0], 10) || new Date().getFullYear();
+        m.month = parseInt(pp[1], 10) || 1;
+      }
+      if (!m.name) m.name = m.year + '年' + m.month + '月';
+      if (!m.id) m.id = 'm' + m.year + ('0' + m.month).slice(-2);
+      if (Object.prototype.toString.call(m.teams) === '[object Array]' || !m.teams) {
+        var arr = Object.prototype.toString.call(m.teams) === '[object Array]' ? m.teams : [];
+        m.teams = teamBlank();
+        arr.forEach(function (r) { if (r && r.team && m.teams[r.team]) m.teams[r.team].push(r); });
+      }
+      TEAMS.forEach(function (t) { if (!m.teams[t]) m.teams[t] = []; });
+      if (!m.extra) m.extra = { hygiene: {}, discipline: {}, safety: {}, other: {} };
+      out[k2] = m;
+    });
+    return out;
+  }
   function computeRanks(month, std) {
     var sum = {};
     TEAMS.forEach(function (t) { sum[t] = summarize((month.teams || {})[t] || [], std); });
@@ -246,6 +272,7 @@
     SCORE_ITEMS: SCORE_ITEMS, CRAFT_MAX: CRAFT_MAX,
     DEFAULT_STANDARD: DEFAULT_STANDARD,
     blankRecord: blankRecord, blankMonth: blankMonth, teamBlank: teamBlank,
+    fixMonths: fixMonths,
     num: num, isNormal: isNormal, normType: normType,
     moistDeduct: moistDeduct, moistValueDeduct: moistValueDeduct,
     moistStatus: moistStatus, moistIcon: moistIcon, isMoistNone: isMoistNone, MOIST_IC: MOIST_IC,
