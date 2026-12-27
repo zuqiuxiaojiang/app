@@ -1,4 +1,4 @@
-# 消耗考核（Android APK）
+# 生产消耗报表Pro（Android APK）
 
 纯原生 WebView 壳 + 本地网页，无需 npm、无需 Capacitor、无需任何外网依赖。
 
@@ -8,5 +8,5 @@
 - `.github/workflows/build-apk.yml`  自动构建 APK
 
 ## 上传 GitHub 后
-推送到 main/master 即自动构建；在 Actions 运行中下载 Artifacts → 消耗考核-APK。
+推送到 main/master 即自动构建；在 Actions 运行中下载 Artifacts → 生产消耗报表Pro-APK。
 注意：文件必须在仓库根目录，不能多套一层文件夹。
