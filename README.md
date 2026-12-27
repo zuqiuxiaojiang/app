@@ -1,16 +1,12 @@
-# 生产消耗报表 Pro
+# 生产消耗报表Pro（Android APK）
 
-## 构建 APK
-本地：
-    cd android
-    ./gradlew assembleDebug        # Windows: gradlew.bat assembleDebug
-产物：android/app/build/outputs/apk/debug/app-debug.apk
-
-云端：推送到 GitHub 后，.github/workflows/build-apk.yml 自动构建，
-在 Actions 页下载 app-debug-apk 工件。
+纯原生 WebView 壳 + 本地网页，无需 npm、无需 Capacitor、无需任何外网依赖。
 
 ## 目录
-    www/                 网页源码（权威源，改动这里）
-    android/             Android 工程
-    android/app/src/main/assets/www/   与 www/ 保持一致（构建时打包进 APK）
-    VERSION.txt          版本号
+- `android/`  Android Gradle 工程（打开即构建）
+- `www/`      网页源码；修改后同步：`cp -r www/* android/app/src/main/assets/www/`
+- `.github/workflows/build-apk.yml`  自动构建 APK
+
+## 上传 GitHub 后
+推送到 main/master 即自动构建；在 Actions 运行中下载 Artifacts → 生产消耗报表Pro-APK。
+注意：文件必须在仓库根目录，不能多套一层文件夹。
