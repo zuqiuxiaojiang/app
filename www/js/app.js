@@ -119,10 +119,10 @@
       // 记录表
       var tb = el('div', 'table-wrap');
       var tbl = el('table', 'grid');
-      tbl.innerHTML = '<thead><tr><th>日期</th><th>类型</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>图例</th><th>说明</th><th>操作</th></tr></thead>';
+      tbl.innerHTML = '<thead><tr><th>日期</th><th>类型</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>扣分</th><th>操作</th></tr></thead>';
       var body = el('tbody');
       if (!list.length) {
-        var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点右下角 ＋ 新增'); td0.colSpan = 10; tr0.appendChild(td0); body.appendChild(tr0);
+        var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点右下角 ＋ 新增'); td0.colSpan = 9; tr0.appendChild(td0); body.appendChild(tr0);
       }
       list.forEach(function (rec) {
         var tr = el('tr');
@@ -137,11 +137,7 @@
         var raw = (rec.moistValue !== undefined && rec.moistValue !== '') ? rec.moistValue : (rec.moist || '');
         var td = el('td', 'num' + (d < 0 ? ' warn' : ''), raw + (d < 0 ? '(' + d + ')' : ''));
         tr.appendChild(td);
-        var stt = Core.moistStatus ? Core.moistStatus(rec) : '';
-        var STTXT = { ok: '正常', low: '偏低', high: '偏高', none: '无料样', blank: '未填(按正常)' };
-        tr.appendChild(el('td', null, Core.moistIcon ? Core.moistIcon(rec) : ''));
-        tr.appendChild(el('td', null, STTXT[stt] || ''));
-        tr.appendChild(td);
+        tr.appendChild(el('td', 'num' + (d < 0 ? ' warn' : ''), d < 0 ? String(d) : '0'));
         var op = el('td', 'op');
         var be = el('button', 'mini', '改'); be.onclick = function () { openEditor(t, rec.id); };
         var bd = el('button', 'mini danger', '删'); bd.onclick = function () { delRecord(t, rec.id); };
@@ -475,7 +471,7 @@
   /* ---------------- 导入导出 ---------------- */
   function csvText() {
     var m = curMonth();
-    var rows = [['月份', '班组', '日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '图例', '水分扣分']];
+    var rows = [['月份', '班组', '日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '水分扣分']];
     Core.TEAMS.forEach(function (t) {
       ((m.teams || {})[t] || []).forEach(function (r) {
         rows.push([m.name, t + '班', r.date, r.range,
@@ -527,7 +523,7 @@
       x.push('</Table></Worksheet>');
     }
     Core.TEAMS.forEach(function (t) {
-      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '图例', '水分扣分']];
+      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '水分扣分']];
       ((m.teams || {})[t] || []).forEach(function (r) {
         rows.push([r.date, r.range, Core.num(r.steam), Core.num(r.syrup), Core.num(r.water), Core.num(r.elec), Core.moistText ? Core.moistText(r) : r.moist, Core.moistDeduct(r, S.std)]);
       });
