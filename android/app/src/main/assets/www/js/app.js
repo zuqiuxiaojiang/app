@@ -1,5 +1,5 @@
 /* ============================================================
- * 消耗考核 APP · 主逻辑
+ * 生产消耗报表Pro · 主逻辑
  * ============================================================ */
 (function () {
   'use strict';
@@ -90,7 +90,7 @@
     box.appendChild(bar);
 
     var tip = el('div', 'hint');
-    tip.innerHTML = '水分代码：<b>1</b>=正常(2)　<b>2</b>=低于(&lt;2，扣5)　<b>3</b>=高于(&gt;2，扣10)　｜　“检维修/停产”班次不计入水电班次数';
+    tip.innerHTML = '水分代码：<b>1</b>=正常(2)　<b>2</b>=低于(&lt;2，扣5)　<b>3</b>=高于(&gt;2，扣10)　｜　“检维修”类型不计入水电班次数';
     box.appendChild(tip);
 
     // 各班卡片
@@ -119,7 +119,7 @@
       // 记录表
       var tb = el('div', 'table-wrap');
       var tbl = el('table', 'grid');
-      tbl.innerHTML = '<thead><tr><th>日期</th><th>班次</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>操作</th></tr></thead>';
+      tbl.innerHTML = '<thead><tr><th>日期</th><th>类型</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>操作</th></tr></thead>';
       var body = el('tbody');
       if (!list.length) {
         var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点右下角 ＋ 新增'); td0.colSpan = 8; tr0.appendChild(td0); body.appendChild(tr0);
@@ -191,7 +191,7 @@
     var iNote = el('input'); iNote.type = 'text'; iNote.value = rec.note || ''; iNote.placeholder = '备注(可选)';
 
     f.appendChild(row('日期', iDate));
-    f.appendChild(row('班次', iRange));
+    f.appendChild(row('类型', iRange));
     f.appendChild(row('蒸汽消耗', iSteam));
     f.appendChild(row('糖浆加量', iSyrup));
     f.appendChild(row('水消耗', iWater));
@@ -470,7 +470,7 @@
   /* ---------------- 导入导出 ---------------- */
   function csvText() {
     var m = curMonth();
-    var rows = [['月份', '班组', '日期', '班次', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分代码', '水分扣分']];
+    var rows = [['月份', '班组', '日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分代码', '水分扣分']];
     Core.TEAMS.forEach(function (t) {
       ((m.teams || {})[t] || []).forEach(function (r) {
         rows.push([m.name, t + '班', r.date, r.range,
@@ -502,7 +502,7 @@
       toast('已导出：' + name);
     } catch (e) { toast('导出失败'); }
   }
-  function exportCSV() { download('消耗考核_' + curMonth().name + '.csv', csvText(), 'text/csv;charset=utf-8'); }
+  function exportCSV() { download('生产消耗报表Pro_' + curMonth().name + '.csv', csvText(), 'text/csv;charset=utf-8'); }
   function exportExcel() {
     var m = curMonth(), ranks = Core.computeRanks(m, S.std);
     var x = ['<?xml version="1.0" encoding="UTF-8"?>',
@@ -522,7 +522,7 @@
       x.push('</Table></Worksheet>');
     }
     Core.TEAMS.forEach(function (t) {
-      var rows = [[t + '班'], ['日期', '班次', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分代码', '水分扣分', '备注']];
+      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分代码', '水分扣分', '备注']];
       ((m.teams || {})[t] || []).forEach(function (r) {
         rows.push([r.date, r.range, Core.num(r.steam), Core.num(r.syrup), Core.num(r.water), Core.num(r.elec), r.moist, Core.moistDeduct(r, S.std), r.note || '']);
       });
@@ -536,9 +536,9 @@
     Core.TEAMS.forEach(function (t) { var r = ranks[t]; st.push([t, r.rankSteam, '', r.rankWater, r.rankElec, r.score, r.rankTotal]); });
     sheet('统计', st);
     x.push('</Workbook>');
-    download('消耗考核_' + m.name + '.xls', x.join(''), 'application/vnd.ms-excel');
+    download('生产消耗报表Pro_' + m.name + '.xls', x.join(''), 'application/vnd.ms-excel');
   }
-  function backupAll() { download('消耗考核_全量备份.json', JSON.stringify({ months: S.months, std: S.std }, null, 2), 'application/json'); }
+  function backupAll() { download('生产消耗报表Pro_全量备份.json', JSON.stringify({ months: S.months, std: S.std }, null, 2), 'application/json'); }
   function importFile(file) {
     var fr = new FileReader();
     fr.onload = function () {
