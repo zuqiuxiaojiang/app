@@ -580,7 +580,7 @@
   }
 
   /* ---------------- 路由 ---------------- */
-  var RENDER = { entry: renderEntry, rank: renderRank, score: renderScore, month: renderMonth, std: renderStd };
+  var RENDER = { entry: renderEntry, rank: renderRank, month: renderMonth, std: renderStd };
   function renderAll() {
     if (S.tab === 'score') S.tab = 'std';
     (RENDER[S.tab] || renderEntry)();
