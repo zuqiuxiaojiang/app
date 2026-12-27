@@ -122,7 +122,7 @@
       tbl.innerHTML = '<thead><tr><th>日期</th><th>类型</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>扣分</th><th>操作</th></tr></thead>';
       var body = el('tbody');
       if (!list.length) {
-        var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点右下角 ＋ 新增'); td0.colSpan = 9; tr0.appendChild(td0); body.appendChild(tr0);
+        var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点 ＋ 新增'); td0.colSpan = 9; tr0.appendChild(td0); body.appendChild(tr0);
       }
       list.forEach(function (rec) {
         var tr = el('tr');
@@ -145,12 +145,15 @@
         tr.appendChild(op);
         body.appendChild(tr);
       });
-      tbl.appendChild(body); tb.appendChild(tbl); card.appendChild(tb);
-
-      var fab = el('button', 'fab', '＋');
-      fab.title = '给' + t + '班加记录';
-      fab.onclick = function () { openEditor(t, null); };
-      card.appendChild(fab);
+      tbl.appendChild(body); tb.appendChild(tbl);
+      /* 表格+新增按钮统一包进横向滚动容器，按钮置于表格下方（不再悬浮遮挡记录） */
+      var tableWrap = el('div', 'tbl-wrap');
+      tableWrap.appendChild(tb);
+      var addBtn = el('button', 'fab', '＋ 新增记录');
+      addBtn.title = '给' + t + '班加记录';
+      addBtn.onclick = function () { openEditor(t, null); };
+      tableWrap.appendChild(addBtn);
+      card.appendChild(tableWrap);
       box.appendChild(card);
     });
 
