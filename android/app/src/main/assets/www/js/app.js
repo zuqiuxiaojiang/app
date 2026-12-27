@@ -119,7 +119,7 @@
       // 记录表
       var tb = el('div', 'table-wrap');
       var tbl = el('table', 'grid');
-      tbl.innerHTML = '<thead><tr><th>日期</th><th>类型</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>扣分</th><th>操作</th></tr></thead>';
+      tbl.innerHTML = '<thead><tr><th>日期</th><th>类型</th><th>蒸汽</th><th>糖浆</th><th>水</th><th>电</th><th>水分</th><th>操作</th></tr></thead>';
       var body = el('tbody');
       if (!list.length) {
         var tr0 = el('tr'); var td0 = el('td', 'empty', '暂无记录，点 ＋ 新增'); td0.colSpan = 9; tr0.appendChild(td0); body.appendChild(tr0);
@@ -478,10 +478,10 @@
   /* ---------------- 导入导出 ---------------- */
   function csvText() {
     var m = curMonth();
-    var rows = [['月份', '班组', '日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '水分扣分']];
+    var rows = [['日期', '班组', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分']];
     Core.TEAMS.forEach(function (t) {
       ((m.teams || {})[t] || []).forEach(function (r) {
-        rows.push([m.name, t + '班', r.date, r.range,
+        rows.push([r.date, t + '班', r.range,
           Core.num(r.steam) === null ? '' : Core.num(r.steam),
           Core.num(r.syrup) === null ? '' : Core.num(r.syrup),
           Core.num(r.water) === null ? '' : Core.num(r.water),
@@ -530,13 +530,13 @@
       x.push('</Table></Worksheet>');
     }
     Core.TEAMS.forEach(function (t) {
-      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '水分扣分']];
+      var rows = [[t + '班'], ['日期', '班组', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分']];
       ((m.teams || {})[t] || []).forEach(function (r) {
-        rows.push([r.date, r.range, Core.num(r.steam), Core.num(r.syrup), Core.num(r.water), Core.num(r.elec), Core.moistText ? Core.moistText(r) : r.moist, Core.moistDeduct(r, S.std)]);
+        rows.push([r.date, t + '班', r.range, Core.num(r.steam), Core.num(r.syrup), Core.num(r.water), Core.num(r.elec), Core.num(r.moist)]);
       });
       sheet(t, rows);
     });
-    var st = [['统计', '蒸汽用量', '糖浆加量', '水量', '电量', '水分扣分']];
+    var st = [['统计', '蒸汽用量', '糖浆加量', '水量', '电量', '水分扣分合计']];
     Core.TEAMS.forEach(function (t) { var s = ranks[t].sum; st.push([t, s.steam, s.syrup, s.water, s.elec, s.deduct]); });
     st.push([]); st.push(['平均分', '汽÷糖浆', '', '水/班', '电/班', '工艺分']);
     Core.TEAMS.forEach(function (t) { var s = ranks[t].sum; st.push([t, s.ratio, '', s.avgWater, s.avgElec, s.craft]); });
@@ -547,12 +547,79 @@
     download('生产消耗报表Pro_' + m.name + '.xls', x.join(''), 'application/vnd.ms-excel');
   }
   function backupAll() { download('生产消耗报表Pro_全量备份.json', JSON.stringify({ months: S.months, std: S.std }, null, 2), 'application/json'); }
+  /* 统一字段（与 data.js / data.json 列数一致）：
+     日期 | 班组 | 类型 | 蒸汽消耗 | 糖浆加量 | 水消耗 | 电消耗 | 水分   */
+  function normKey(k) {
+    var m = {'日期':'date','班组':'team','班别':'team','班次':'team','类型':'type','正常检维修':'type',
+      '蒸汽消耗':'steam','蒸汽':'steam','糖浆加量':'syrup','糖浆':'syrup','水消耗':'water','水':'water',
+      '电消耗':'elec','电':'elec','水分':'moist','水分代码':'moist','备注':'note','月份':'month'};
+    return m[String(k || '').replace(/^\s+|\s+$/g, '')] || null;
+  }
+  function pick(row, key) {
+    for (var k in row) if (row.hasOwnProperty(k) && normKey(k) === key) return row[k];
+    return undefined;
+  }
+  function CSVtoRows(text) {
+    var t = String(text || '').replace(/^\ufeff/, ''), rows = [], cur = [], f = '', q = false, i;
+    for (i = 0; i < t.length; i++) {
+      var c = t.charAt(i);
+      if (q) {
+        if (c === '"') { if (t.charAt(i + 1) === '"') { f += '"'; i++; } else q = false; }
+        else f += c;
+      } else if (c === '"') q = true;
+      else if (c === ',') { cur.push(f); f = ''; }
+      else if (c === '\r') { /* skip */ }
+      else if (c === '\n') { cur.push(f); rows.push(cur); cur = []; f = ''; }
+      else f += c;
+    }
+    if (f !== '' || cur.length) { cur.push(f); rows.push(cur); }
+    return rows;
+  }
+  function rowsToObjs(rows) {
+    if (!rows.length) return [];
+    var head = rows[0].map(normKey), out = [], i, j;
+    for (i = 1; i < rows.length; i++) {
+      var o = {};
+      for (j = 0; j < head.length; j++) if (head[j]) o[head[j]] = rows[i][j];
+      out.push(o);
+    }
+    return out;
+  }
+  function addRec(team, obj) {
+    var date = String(pick(obj, 'date') || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    var mm = curMonth(), t = String(team || pick(obj, 'team') || '').replace(/班.*$/, '').replace(/^\s+|\s+$/g, '');
+    if (Core.TEAMS.indexOf(t) < 0) return false;
+    var r = Core.blankRecord(date);
+    r.range = String(pick(obj, 'type') || '正常').trim() || '正常';
+    if (['正常', '检维修'].indexOf(r.range) < 0) r.range = (r.range === '检维修' ? '检维修' : '正常');
+    r.steam = pick(obj, 'steam'); r.syrup = pick(obj, 'syrup');
+    r.water = pick(obj, 'water'); r.elec = pick(obj, 'elec');
+    r.moist = String(pick(obj, 'moist') === undefined || pick(obj, 'moist') === null ? '' : pick(obj, 'moist')).trim();
+    r.moistValue = r.moist;
+    mm.teams[t] = (mm.teams[t] || []).concat([r]);
+    return true;
+  }
+  function importRows(objs) {
+    var n = 0;
+    objs.forEach(function (o) { if (addRec(null, o)) n++; });
+    save(); renderAll();
+    toast(n ? ('导入 ' + n + ' 条') : '没有可导入的记录（检查日期/班组列）');
+    return n;
+  }
+  function parseDataModule(t) {
+    var i = t.indexOf('['), j = t.lastIndexOf(']');
+    if (i < 0 || j <= i) throw new Error('no array');
+    return JSON.parse(t.slice(i, j + 1).replace(/([{,])\s*([A-Za-z_\u4e00-\u9fa5][\w\u4e00-\u9fa5]*)\s*:/g, '$1"$2":')
+      .replace(/'([^']*)'/g, '"$1"').replace(/,\s*([\]}])/g, '$1'));
+  }
   function importFile(file) {
     var fr = new FileReader();
     fr.onload = function () {
       try {
-        var t = String(fr.result || '');
-        if (t.charAt(0) === '{' && /"months"/.test(t)) {
+        var t = String(fr.result || ''), name = String(file.name || '');
+        /* 1) 全量备份 */
+        if (/\.json$/i.test(name) && t.charAt(0) === '{' && /"months"/.test(t)) {
           var o = JSON.parse(t);
           if (!confirmBox('导入将合并月份数据，继续？')) return;
           S.months = Object.assign(S.months, o.months || {});
@@ -560,24 +627,14 @@
           save(); renderAll(); toast('已导入备份');
           return;
         }
-        // CSV 导入到当前月
-        var lines = t.replace(/^\ufeff/, '').split(/\r?\n/).filter(function (s) { return s.trim(); });
-        var team = null, n = 0;
-        lines.forEach(function (ln) {
-          var p = ln.split(',');
-          if (p.length < 6) return;
-          var tm = String(p[1] || '').replace('班', '');
-          if (Core.TEAMS.indexOf(tm) >= 0) team = tm; else return;
-          if (/^\d{4}-\d{2}-\d{2}$/.test(String(p[2] || '').trim())) {
-            var rec = Core.blankRecord(p[2].trim());
-            rec.range = (p[3] || '早班').trim();
-            rec.steam = p[4]; rec.syrup = p[5]; rec.water = p[6]; rec.elec = p[7]; rec.moist = p[8] || ''; rec.moistValue = p[8] || '';
-            var mm = curMonth();
-            mm.teams[team] = (mm.teams[team] || []).concat([rec]); n++;
-          }
-        });
-        save(); renderAll(); toast('CSV 导入 ' + n + ' 条');
-      } catch (e) { toast('导入失败：格式不对'); }
+        /* 2) data.json / data.js（纯数组，列数与本App一致） */
+        if (/\.js$/i.test(name) || (/\.json$/i.test(name) && t.replace(/^\s*/, '').charAt(0) === '[')) {
+          var arr = /\.js$/i.test(name) ? parseDataModule(t) : JSON.parse(t);
+          if (Object.prototype.toString.call(arr) === '[object Array]') { importRows(arr); return; }
+        }
+        /* 3) CSV（含本App导出格式与同结构表） */
+        importRows(rowsToObjs(CSVtoRows(t)));
+      } catch (e) { toast('导入失败：' + (e && e.message ? e.message : '格式不对')); }
     };
     fr.readAsText(file, 'utf-8');
   }
