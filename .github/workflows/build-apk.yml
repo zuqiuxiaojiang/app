@@ -27,13 +27,13 @@ jobs:
           ./gradlew :app:assembleDebug --no-daemon --stacktrace
 
       - name: 重命名 APK
-        run: cp android/app/build/outputs/apk/debug/app-debug.apk "消耗考核.apk"
+        run: cp android/app/build/outputs/apk/debug/app-debug.apk "生产消耗报表Pro.apk"
 
       - name: 上传 APK 构件
         uses: actions/upload-artifact@v4
         with:
-          name: 消耗考核-APK
-          path: 消耗考核.apk
+          name: 生产消耗报表Pro-APK
+          path: 生产消耗报表Pro.apk
           retention-days: 30
 
       - name: 发布到 Release
@@ -41,7 +41,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: build-${{ github.run_number }}
-          name: 消耗考核 自动构建 ${{ github.run_number }}
-          files: 消耗考核.apk
+          name: 生产消耗报表Pro 自动构建 ${{ github.run_number }}
+          files: 生产消耗报表Pro.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
