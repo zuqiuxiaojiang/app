@@ -90,7 +90,7 @@
     box.appendChild(bar);
 
     var tip = el('div', 'hint');
-    tip.innerHTML = '水分代码：<b>1</b>=正常(2)　<b>2</b>=低于(&lt;2，扣5)　<b>3</b>=高于(&gt;2，扣10)　｜　“检维修”类型不计入水电班次数';
+    tip.innerHTML = '水分（两套标准填哪个都行）：代码 <b>2</b>=正常　<b>1</b>=低于扣5　<b>3</b>=高于扣10　<b>0</b>=无料样🈚　留空=正常；或填实测值，正常区间 <b>10.8~11.8</b>　｜　“检维修”类型不计入水电班次数';
     box.appendChild(tip);
 
     // 各班卡片
@@ -196,7 +196,7 @@
     f.appendChild(row('糖浆加量', iSyrup));
     f.appendChild(row('水消耗', iWater));
     f.appendChild(row('电消耗', iElec));
-    f.appendChild(row('水分代码', iMoist));
+    f.appendChild(row('水分', iMoist));
     f.appendChild(row('备注', iNote));
 
     var pv = el('div', 'preview'); pv.id = 'dlgPreview';
@@ -449,7 +449,7 @@
   function renderStd() {
     var box = $('#stdBox'); box.innerHTML = '';
     var c1 = el('div', 'card');
-    c1.appendChild(el('div', 'card-h')).textContent = '水分代码扣分（Excel 标准表 B2:C3）';
+    c1.appendChild(el('div', 'card-h')).textContent = '水分（代码 1/2/3 或 实测值，两套标准填哪个都行）';
     var t1 = el('table', 'grid');
     t1.innerHTML = '<thead><tr><th>代码</th><th>含义</th><th>扣分</th></tr></thead>';
     var b1 = el('tbody');
@@ -504,7 +504,7 @@
   /* ---------------- 导入导出 ---------------- */
   function csvText() {
     var m = curMonth();
-    var rows = [['月份', '班组', '日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分代码', '水分扣分']];
+    var rows = [['月份', '班组', '日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '水分扣分']];
     Core.TEAMS.forEach(function (t) {
       ((m.teams || {})[t] || []).forEach(function (r) {
         rows.push([m.name, t + '班', r.date, r.range,
@@ -556,7 +556,7 @@
       x.push('</Table></Worksheet>');
     }
     Core.TEAMS.forEach(function (t) {
-      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分代码', '水分扣分', '备注']];
+      var rows = [[t + '班'], ['日期', '类型', '蒸汽消耗', '糖浆加量', '水消耗', '电消耗', '水分', '水分扣分', '备注']];
       ((m.teams || {})[t] || []).forEach(function (r) {
         rows.push([r.date, r.range, Core.num(r.steam), Core.num(r.syrup), Core.num(r.water), Core.num(r.elec), r.moist, Core.moistDeduct(r, S.std), r.note || '']);
       });
