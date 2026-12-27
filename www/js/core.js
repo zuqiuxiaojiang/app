@@ -252,4 +252,4 @@
     summarize: summarize, computeRanks: computeRanks,
     rankOf: rankOf, validate: validate
   };
-})(window);
+})(typeof window!=="undefined"?window:globalThis);
