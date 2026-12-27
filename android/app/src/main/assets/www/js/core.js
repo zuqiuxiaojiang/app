@@ -191,6 +191,29 @@
     return bad;
   }
 
+  /* ---------- 水分状态（对齐参考 NOTE：1=正常 2=<2 3=>2） ---------- */
+  var MOIST_ICON = { '1': '✅', '2': '↓', '3': '↑' };
+  function moistIcon(v) {
+    var m = String(v === null || v === undefined ? '' : v).trim();
+    if (m === '' || m === '0') return '—';
+    return MOIST_ICON[m] || m;
+  }
+  function moistLabel(v) {
+    var m = String(v === null || v === undefined ? '' : v).trim();
+    if (m === '1') return '水分正常';
+    if (m === '2') return '水分偏干（扣5分）';
+    if (m === '3') return '水分偏潮（扣10分）';
+    return '无料样';
+  }
+  function repairList(month) {
+    var out = [];
+    Core2.TEAMS.forEach(function (t) {
+      (((month || {}).teams || {})[t] || []).forEach(function (r) {
+        if (normType(r.range) === '检维修') out.push({ team: t, date: r.date || '-', note: r.note || '' });
+      });
+    });
+    return out;
+  }
   global.Core = {
     TEAMS: TEAMS, RANGES: RANGES,
     MOIST_CODE_RULE: MOIST_CODE_RULE, MOIST_LIMIT: MOIST_LIMIT,
@@ -198,8 +221,9 @@
     DEFAULT_STANDARD: DEFAULT_STANDARD,
     blankRecord: blankRecord, blankMonth: blankMonth, teamBlank: teamBlank,
     num: num, isNormal: isNormal, normType: normType,
-    moistDeduct: moistDeduct, moistValueDeduct: moistValueDeduct,
+    moistDeduct: moistDeduct, moistValueDeduct: moistValueDeduct, moistIcon: moistIcon, moistLabel: moistLabel, repairList: repairList,
     summarize: summarize, computeRanks: computeRanks,
     rankOf: rankOf, validate: validate
   };
+  var Core2 = { TEAMS: TEAMS };
 })(window);
