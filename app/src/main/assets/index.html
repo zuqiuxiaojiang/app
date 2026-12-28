@@ -25,7 +25,7 @@
 
 <!-- ================= 页面容器 ================= -->
 <main>
-  <!-- ① 汇总页：统计汇总 + 平均分 -->
+  <!-- ① 汇总页：统计汇总 + 平均分 + 检维修记录 -->
   <section class="page on" id="page-entry">
     <div class="toolbar">
       <button class="btn primary" id="btnManage">✏️ 数据管理（编辑 / 导入 / 导出）</button>
@@ -36,6 +36,8 @@
     <div class="table-wrap"><table class="grid" id="tbSummary"></table></div>
     <div class="sec-title">📈 平均分</div>
     <div class="table-wrap"><table class="grid" id="tbAvg"></table></div>
+    <div class="sec-title">🔧 检维修记录</div>
+    <div class="table-wrap"><table class="grid" id="tbRepair"></table></div>
   </section>
 
   <!-- ② 排名页：排名卡 + 积分排名表 -->
@@ -46,11 +48,9 @@
     <div class="table-wrap"><table class="grid ranks" id="tbRank"></table></div>
   </section>
 
-  <!-- ③ 明细·标准页：各班明细 + 检维修 + 图例 + 标准 -->
+  <!-- ③ 标准·明细页：图例 + 标准 + 各班明细 -->
   <section class="page" id="page-std">
-    <div class="sec-title" style="margin-top:10px">🔧 检维修记录</div>
-    <div class="table-wrap"><table class="grid" id="tbRepair"></table></div>
-    <div class="sec-title">📖 图例说明</div>
+    <div class="sec-title" style="margin-top:10px">📖 图例说明</div>
     <div class="table-wrap"><table class="grid legend" id="tbLegend"></table></div>
     <div class="sec-title">⚙️ 考核与标准</div>
     <div id="stdBox"></div>
@@ -381,8 +381,14 @@ function renderRank(list) {
 }
 
 /* 明细·标准页 */
+function renderRepair(repairs) {
+  const rows = (repairs || []).map(r => [r.班组, r.日期]);
+  fillTable('tbRepair', ['班组', '日期'], rows.length ? rows : []);
+  const t = document.getElementById('tbRepair');
+  if (t && !rows.length) t.innerHTML = '<tr><td colspan="2" class="empty">本周期无检维修记录</td></tr>';
+}
+
 function renderStd(stats, repairs, list) {
-  fillTable('tbRepair', ['班组', '日期'], repairs.map(r => [r.班组, r.日期]));
 
   fillTable('tbLegend', ['符号', '含义'], [
     [IC.normal,    '正常班'],
@@ -443,6 +449,7 @@ function renderAll(data) {
     });
   } };
   guard(() => renderSummary(list), '汇总');
+  guard(() => renderRepair(repairs), '检维修');
   guard(() => renderRank(list), '排名');
   guard(() => renderStd(stats, repairs, list), '明细');
 }
